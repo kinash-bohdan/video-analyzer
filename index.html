@@ -1,1523 +1,298 @@
 <!doctype html>
 <html lang="uk">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Аналізатор техніки v0.03</title>
-<style>
-  :root { --bg:#111; --card:#1a1a1a; --line:#2e2e2e; --txt:#eee; --dim:#8a8a8a; --ok:#66bb6a; --warn:#ffa726; --bad:#ff5252; --acc:#4fc3f7; }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 12px 16px; background: var(--bg); color: var(--txt); font-family: system-ui, sans-serif; font-size: 14px; }
-  h1 { font-size: 17px; margin: 0 0 10px; text-align: center; font-weight: 600; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; margin-bottom: 8px; }
-  select, button, input { background: #222; color: var(--txt); border: 1px solid #444; border-radius: 4px; padding: 6px 8px; font-size: 14px; }
-  input[type="number"] { width: 60px; }
-  button { cursor: pointer; }
-  button.active { background: #3a2f12; border-color: var(--warn); }
-  #status { text-align: center; color: #9ad; min-height: 18px; }
-  #targetInfo { text-align: center; min-height: 18px; font-size: 13px; color: var(--dim); margin-bottom: 4px; }
-  #error { color: var(--bad); text-align: center; white-space: pre-wrap; }
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Аналізатор техніки вправ v0.05</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Аналізатор техніки вправ <span class="ver">v0.05</span></h1>
 
-  #layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; margin-top: 8px; }
-  @media (max-width: 960px) { #layout { grid-template-columns: 1fr; } }
+      <div class="row controls">
+        <input
+          type="file"
+          id="file"
+          accept="video/*"
+          aria-label="Обрати відео"
+        />
 
-  #wrap { position: relative; width: 100%; max-width: 820px; margin: 0 auto; background: #000; }
-  #video { display: block; width: 100%; height: auto; }
-  #canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
-  /* Шар для мишки (ROI і клік). Нижні 48px вільні, щоб працювала панель керування відео */
-  #hit { position: absolute; left: 0; top: 0; right: 0; bottom: 48px; cursor: pointer; touch-action: none; }
-  #hit.roiMode { cursor: crosshair; }
-  #wave { display: block; width: 100%; height: 140px; margin-top: 8px; background: #151515; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; touch-action: none; }
-  #note { color: var(--dim); font-size: 12px; margin-top: 6px; }
+        <label class="field"
+          >Вправа:
+          <select id="exercise">
+            <option value="rdl">Румунська тяга (RDL)</option>
+            <option value="squat">Присід</option>
+            <option value="bench">Жим лежачи</option>
+            <option value="pulldown">Вертикальна тяга (Lat Pulldown)</option>
+          </select>
+        </label>
 
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin-bottom: 10px; }
-  .card h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--dim); }
-  #angleCard { text-align: center; }
-  #angleName { color: var(--dim); }
-  #angle { font-size: 64px; font-weight: 700; line-height: 1.1; }
-  #phase { font-size: 18px; margin-top: 2px; }
-  #sideInfo, #conf { font-size: 13px; color: var(--dim); min-height: 18px; }
-  #errBox { min-height: 44px; border-color: var(--line); }
-  #errBox.active { border-color: var(--bad); }
-  .errline { color: var(--bad); font-weight: 600; margin-bottom: 2px; }
-  .dim { color: var(--dim); }
-  .ok { color: var(--ok); }
-  .bad { color: var(--bad); }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { padding: 3px 4px; text-align: center; border-bottom: 1px solid var(--line); }
-  th { color: var(--dim); font-weight: 500; }
-  tr.click { cursor: pointer; }
-  tr.click:hover { background: #242424; }
-  .scroll { max-height: 170px; overflow: auto; }
-  .logrow { padding: 3px 4px; cursor: pointer; border-bottom: 1px solid var(--line); font-size: 13px; }
-  .logrow:hover { background: #242424; }
-  details { margin-top: 16px; color: var(--dim); }
-  summary { cursor: pointer; }
-  details .row { margin-top: 10px; justify-content: flex-start; }
-</style>
-</head>
-<body>
-  <h1>Аналізатор техніки вправ v0.03</h1>
+        <label class="field"
+          >Сторона:
+          <select id="side">
+            <option value="auto">Авто</option>
+            <option value="both">Обидві (симетрія)</option>
+            <option value="left">Ліва</option>
+            <option value="right">Права</option>
+          </select>
+        </label>
 
-  <div class="row">
-    <input type="file" id="file" accept="video/*">
-    <label>Вправа:
-      <select id="exercise">
-        <option value="rdl">Румунська тяга (RDL)</option>
-        <option value="squat">Присід</option>
-        <option value="bench">Жим лежачи</option>
-      </select>
-    </label>
-    <label>Сторона:
-      <select id="side">
-        <option value="auto">Авто</option>
-        <option value="left">Ліва</option>
-        <option value="right">Права</option>
-      </select>
-    </label>
-    <button id="roiBtn">Обвести зону (якщо є страхуючий)</button>
-    <button id="clearRoi" hidden>Прибрати зону</button>
-    <button id="resetTracker">Скинути трекер і статистику</button>
-  </div>
-
-  <div id="status">Завантажую модель...</div>
-  <div id="targetInfo"></div>
-  <div id="error"></div>
-
-  <div id="layout">
-    <div id="left">
-      <div id="wrap">
-        <video id="video" controls playsinline muted></video>
-        <canvas id="canvas"></canvas>
-        <div id="hit"></div>
-      </div>
-      <canvas id="wave"></canvas>
-      <div id="note">Оцінка спини непряма: модель бачить лінію плече–таз і шию, а не вигин хребців попереку.</div>
-    </div>
-
-    <div id="right">
-      <div class="card" id="angleCard">
-        <div id="angleName">Кут у тазі</div>
-        <div id="angle">—</div>
-        <div id="phase">—</div>
-        <div id="sideInfo"></div>
-        <div id="conf"></div>
+        <button
+          type="button"
+          id="camBtn"
+          class="cam-badge"
+          aria-expanded="false"
+          aria-controls="gizmoPanel"
+        >
+          Камера: Авто (Спереду)
+        </button>
       </div>
 
-      <div class="card" id="errBox"><span class="dim">Помилок зараз немає</span></div>
-
-      <div class="card">
-        <h3>Підхід</h3>
-        <div id="summary">Повторів: 0</div>
+      <div class="row actions">
+        <button type="button" id="roiBtn">Зона (ROI)</button>
+        <button type="button" id="roiDoneBtn" class="btn-ok" hidden>
+          Готово
+        </button>
+        <button type="button" id="clearRoi" class="btn-danger" hidden>
+          Скинути зону
+        </button>
+        <button type="button" id="calibBtn">
+          Поточний кадр = Мій верх (калібрування)
+        </button>
+        <button type="button" id="resetTracker">
+          Скинути трекер і статистику
+        </button>
       </div>
+    </header>
 
-      <div class="card">
-        <h3>Повтори (клік — перемотати)</h3>
-        <div class="scroll">
-          <table>
-            <thead><tr><th>#</th><th>Вниз, с</th><th>Пауза, с</th><th>Вгору, с</th><th>Мін°–Макс°</th><th>Статус</th></tr></thead>
-            <tbody id="repsBody"></tbody>
-          </table>
+    <!-- Компактний попап 3D-гізмо камери (не перекриває весь екран) -->
+    <section
+      id="gizmoPanel"
+      class="gizmo-panel"
+      aria-label="3D-орієнтація камери"
+      hidden
+    >
+      <div class="gizmo-head">
+        <div class="gizmo-title-wrap">
+          <span class="gizmo-title">Камера (3D-гізмо)</span>
+          <span id="gizmoAngles" class="gizmo-angles">0° / 0°</span>
         </div>
+        <button type="button" id="gizmoDone" class="btn-ok btn-sm">
+          Готово
+        </button>
       </div>
 
-      <div class="card">
-        <h3>Журнал помилок (клік — на паузу в цей момент)</h3>
-        <div class="scroll" id="logBox"></div>
+      <div class="gizmo-switch" role="group" aria-label="Модель у гізмо">
+        <button
+          type="button"
+          id="gizmoViewMannequin"
+          class="seg-btn is-active"
+          data-gizmo-view="mannequin"
+        >
+          Манекен
+        </button>
+        <button
+          type="button"
+          id="gizmoViewLive"
+          class="seg-btn"
+          data-gizmo-view="live"
+        >
+          Живий скелет із відео
+        </button>
       </div>
-    </div>
-  </div>
 
-  <details>
-    <summary>Розширені налаштування (Debug)</summary>
-    <div class="row">
-      <label>Модель:
-        <select id="model">
-          <option value="lite">Lite</option>
-          <option value="full">Full</option>
-          <option value="heavy" selected>Heavy</option>
-        </select>
+      <div class="gizmo-stage">
+        <canvas id="gizmoCanvas" width="316" height="240"></canvas>
+        <div class="gizmo-hint">Тягни мишкою/пальцем, щоб обертати камеру</div>
+      </div>
+
+      <div class="gizmo-presets" role="group" aria-label="Швидкі ракурси">
+        <button type="button" class="gizmo-preset" data-az="0" data-el="0">
+          Спереду
+        </button>
+        <button type="button" class="gizmo-preset" data-az="45" data-el="0">
+          45° П
+        </button>
+        <button type="button" class="gizmo-preset" data-az="-45" data-el="0">
+          45° Л
+        </button>
+        <button type="button" class="gizmo-preset" data-az="90" data-el="0">
+          Збоку П
+        </button>
+        <button type="button" class="gizmo-preset" data-az="-90" data-el="0">
+          Збоку Л
+        </button>
+        <button type="button" class="gizmo-preset" data-az="180" data-el="0">
+          Ззаду
+        </button>
+        <button type="button" class="gizmo-preset" data-el="-30">
+          Знизу (-30°)
+        </button>
+        <button type="button" class="gizmo-preset" data-el="30">
+          Зверху (+30°)
+        </button>
+        <button type="button" class="gizmo-preset" data-reset="1">
+          Скинути (0°, 0°)
+        </button>
+      </div>
+
+      <label class="gizmo-auto">
+        <input type="checkbox" id="camAuto" checked />
+        <span>Авто-визначення ракурсу</span>
       </label>
-      <label>Detection <input type="number" id="detConf" min="0" max="1" step="0.05" value="0.5"></label>
-      <label>Presence <input type="number" id="presConf" min="0" max="1" step="0.05" value="0.5"></label>
-      <label>Tracking <input type="number" id="trackConf" min="0" max="1" step="0.05" value="0.5"></label>
+
+      <div id="gizmoModeInfo" class="gizmo-mode-info">
+        Режим: Авто → очікую перший кадр
+      </div>
+    </section>
+
+    <div class="status-stack">
+      <div id="status">Завантажую модель...</div>
+      <div id="targetInfo"></div>
+      <div id="calibInfo"></div>
+      <div id="camWarn" class="banner warn" hidden></div>
+      <div id="depthHint" class="banner info" hidden></div>
+      <div id="error" role="alert"></div>
     </div>
-  </details>
 
-<script type="module">
-  // ============================================================
-  // 1. КОНФІГ
-  // ============================================================
-  const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
-  const BUNDLE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
-  const MODEL_BASE = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/";
-  const MODELS = {
-    lite:  MODEL_BASE + "pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-    full:  MODEL_BASE + "pose_landmarker_full/float16/1/pose_landmarker_full.task",
-    heavy: MODEL_BASE + "pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task"
-  };
-
-  // Загальні фільтри кадрів
-  const FILTER = {
-    emaAlpha: 0.3,        // коефіцієнт EMA-згладжування кутів
-    minVisibility: 0.55,  // нижче цього visibility/presence точку не використовуємо
-    maxJumpDeg: 35,       // стрибок кута за кадр більший за це вважаємо глюком...
-    maxJumpDt: 0.1,       // ...якщо між кадрами пройшло менше цієї кількості секунд
-    gapSec: 0.5,          // розрив між оброблюваними кадрами більший за це = скидаємо стейт-машину
-    holdSec: 0.25         // дебаунс «живих» помилок: помилка має триматися стільки секунд
-  };
-
-  // Трекінг людини
-  const TRACK = {
-    jumpFraction: 0.15,   // макс. стрибок центру тулуба між кадрами (частка більшої сторони ROI)
-    maxSkip: 90,          // після стількох пропущених кадрів підряд ціль перезахоплюється
-    autoLockMinVis: 0.6,  // середня visibility тулуба для автозахоплення єдиної людини
-    sideCalibFrames: 12   // скільки кадрів збираємо visibility для вибору сторони в режимі «Авто»
-  };
-
-  // ------------------------------------------------------------
-  // EXERCISE_RULES: усі пороги правил в одному місці, крутити тут.
-  //
-  // top.enter — кут, з якого вважаємо, що людина вгорі (повтор завершено);
-  // top.exit  — кут, нижче якого починається опускання (гістерезис);
-  // turnDelta — на скільки градусів кут має піднятися від мінімуму, щоб це був розворот;
-  // minRepSec / minRange — мінімальна тривалість і амплітуда, щоб рахувати повтор.
-  //
-  // Правила бувають двох типів:
-  //  - подієві (fastDown, shallow, notFullTop): перевіряються один раз на повторі
-  //    (на розвороті внизу або при завершенні повтору);
-  //  - «живі» (kneeBend, tooDeep, neck, jerk, lean, wristOffset): перевіряються щокадру
-  //    і спрацьовують тільки якщо умова тримається не менше FILTER.holdSec (дебаунс),
-  //    тому один кривий кадр нічого не блимає.
-  // segs — які сегменти тіла підсвічувати червоним під час помилки.
-  // Числа для швидкостей (hipVsShoulderSpeed у довжинах тулуба за секунду, leanRateDegPerSec)
-  // стартові: їх варто підкрутити на своїх відео.
-  // ------------------------------------------------------------
-  const EXERCISE_RULES = {
-    rdl: {
-      angleName: "Кут у тазі",
-      mainAngle: "hip",
-      needed: ["shoulder", "hip", "knee"],
-      top: { enter: 168, exit: 153 },
-      turnDelta: 8,
-      minRepSec: 0.8,
-      minRange: 30,
-      bottomBand: 6,
-      graphTop: 175,
-      graphBottom: 90,
-      rules: {
-        fastDown:   { maxSec: 1.2, text: "Занадто швидко опускаєш вниз", short: "Швидко вниз", segs: [["shoulder", "hip"], ["hip", "knee"]] },
-        shallow:    { maxTurnAngle: 125, text: "Недостатній нахил у тазі", short: "Мало нахилу", segs: [["shoulder", "hip"], ["hip", "knee"]] },
-        notFullTop: { minTopAngle: 165, text: "Не повністю випрямився вгорі", short: "Не випрямився", segs: [["shoulder", "hip"], ["hip", "knee"]] },
-        kneeBend:   { minKnee: 140, text: "Сильно згинаєш коліна", short: "Коліна", segs: [["hip", "knee"], ["knee", "ankle"]] },
-        tooDeep:    { minHip: 65, text: "Дуже глибокий нахил — стеж за попереком", short: "Надто глибоко", segs: [["shoulder", "hip"]] },
-        neck:       { maxDeviation: 40, text: "Шия не в лінії зі спиною", short: "Шия", segs: [["ear", "shoulder"], ["shoulder", "hip"]] },
-        jerk:       { hipVsShoulderSpeed: 0.6, leanRateDegPerSec: 45, text: "Ривок тазом / корпус клює вперед", short: "Ривок тазом", segs: [["shoulder", "hip"]] }
-      }
-    },
-    squat: {
-      angleName: "Кут у коліні",
-      mainAngle: "knee",
-      needed: ["hip", "knee", "ankle"],
-      top: { enter: 166, exit: 150 },
-      turnDelta: 8,
-      minRepSec: 0.8,
-      minRange: 30,
-      bottomBand: 6,
-      graphTop: 172,
-      graphBottom: 90,
-      rules: {
-        fastDown:   { maxSec: 1.0, text: "Занадто швидко падаєш вниз", short: "Швидко вниз", segs: [["hip", "knee"], ["knee", "ankle"]] },
-        shallow:    { maxTurnAngle: 105, hipAboveKneeMax: 0.10, text: "Недосід", short: "Недосід", segs: [["hip", "knee"], ["knee", "ankle"]] },
-        notFullTop: { minTopAngle: 162, checkHip: true, text: "Не повністю встав угорі", short: "Не встав", segs: [["hip", "knee"], ["knee", "ankle"]] },
-        lean:       { hipVsShoulderSpeed: 0.6, maxLeanDeg: 60, text: "Корпус завалюється вперед", short: "Корпус вперед", segs: [["shoulder", "hip"]] }
-      }
-    },
-    bench: {
-      angleName: "Кут у лікті",
-      mainAngle: "elbow",
-      needed: ["shoulder", "elbow", "wrist"],
-      top: { enter: 160, exit: 145 },
-      turnDelta: 8,
-      minRepSec: 0.8,
-      minRange: 30,
-      bottomBand: 6,
-      graphTop: 170,
-      graphBottom: 85,
-      rules: {
-        fastDown:    { maxSec: 0.9, text: "Занадто швидко опускаєш / відбивання", short: "Швидко вниз", segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
-        shallow:     { maxTurnAngle: 95, text: "Неповна амплітуда внизу", short: "Неповна амплітуда", segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
-        notFullTop:  { minTopAngle: 155, text: "Не дотиснув угорі", short: "Не дотиснув", segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
-        wristOffset: { maxTiltDeg: 20, text: "Зап'ястя відходить від вертикалі над ліктем", short: "Зап'ястя", segs: [["elbow", "wrist"]] }
-      }
-    }
-  };
-
-  // Індекси точок MediaPipe Pose: [ліва, права]
-  const JOINT = {
-    ear: [7, 8], shoulder: [11, 12], elbow: [13, 14], wrist: [15, 16],
-    hip: [23, 24], knee: [25, 26], ankle: [27, 28]
-  };
-  function jointIdx(name, side) { return JOINT[name][side === "left" ? 0 : 1]; }
-
-  // ============================================================
-  // 2. ЕЛЕМЕНТИ ТА СТАН
-  // ============================================================
-  const fileInput = document.getElementById("file");
-  const video = document.getElementById("video");
-  const canvas = document.getElementById("canvas");
-  const ctx = canvas.getContext("2d");
-  const wrap = document.getElementById("wrap");
-  const hit = document.getElementById("hit");
-  const waveCanvas = document.getElementById("wave");
-  const waveCtx = waveCanvas.getContext("2d");
-  const statusEl = document.getElementById("status");
-  const targetInfoEl = document.getElementById("targetInfo");
-  const errorEl = document.getElementById("error");
-  const angleEl = document.getElementById("angle");
-  const angleNameEl = document.getElementById("angleName");
-  const phaseEl = document.getElementById("phase");
-  const sideInfoEl = document.getElementById("sideInfo");
-  const confEl = document.getElementById("conf");
-  const errBoxEl = document.getElementById("errBox");
-  const summaryEl = document.getElementById("summary");
-  const repsBody = document.getElementById("repsBody");
-  const logBox = document.getElementById("logBox");
-  const exerciseSel = document.getElementById("exercise");
-  const sideSel = document.getElementById("side");
-  const modelSel = document.getElementById("model");
-  const detInput = document.getElementById("detConf");
-  const presInput = document.getElementById("presConf");
-  const trackInput = document.getElementById("trackConf");
-  const roiBtn = document.getElementById("roiBtn");
-  const clearRoiBtn = document.getElementById("clearRoi");
-
-  // Прихований canvas: сюди малюємо вирізаний фрагмент (ROI), його і бачить модель
-  const roiCanvas = document.createElement("canvas");
-  const roiCtx = roiCanvas.getContext("2d");
-
-  let mp = null;
-  let fileset = null;
-  let landmarker = null;
-  let initToken = 0;
-
-  let lastVideoTime = -1;
-  let lastTimestampMs = 0;
-  let currentUrl = null;
-
-  let roi = null;          // {x0, y0, x1, y1} у частках кадру або null = весь кадр
-  let roiMode = false;     // малювати ROI можна тільки коли режим увімкнено
-  let drag = null;
-  let relaxNext = false;   // після перемотування, якщо у кадрі одна людина, не перевіряємо стрибок
-  let target = { locked: false, autoLocked: false, center: null, skipped: 0 };
-  let autoSide = { sumL: 0, sumR: 0, n: 0, chosen: null };
-
-  // Те, що малюємо на відео
-  const view = { poses: [], centers: [], targetIndex: -1, sel: null, side: "left" };
-
-  // Аналітика підходу
-  let samples = [];        // {t, a, ph}: згладжений кут по часу (для хвильки)
-  let reps = [];           // завершені повтори
-  let errors = [];         // {key, rep, text, short, segs, wins: [[t0, t1], ...]}
-  let allWins = [];        // плоский список усіх вікон помилок (для розфарбування хвильки)
-  let liveState = {};      // стан дебаунсу «живих» правил
-  let analysisT = -1;      // найпізніший час, який уже потрапив в аналітику
-  let M = null;            // стейт-машина повторів
-  let bodyScale = 0;       // довжина тулуба (макс. за відео) для нормування швидкостей
-
-  // Тимчасові стани фільтрів
-  let lastRaw = null;
-  let lastAcceptedT = null;
-  let emaFeat = {};
-  let hist = [];
-
-  let uiDirty = true;
-  let lastUiT = 0;
-  let lastErrKey = null;
-
-  function setStatus(text) { statusEl.textContent = text; }
-  function setTargetInfo(text, kind) {
-    targetInfoEl.textContent = text;
-    targetInfoEl.style.color = kind === "hint" ? "#4fc3f7" : (kind === "warn" ? "#ffa726" : "");
-  }
-  function showError(text, err) {
-    if (errorEl.textContent === text) return;
-    errorEl.textContent = text;
-    console.error(text, err || "");
-  }
-  function clearError() { errorEl.textContent = ""; }
-  function curRules() { return EXERCISE_RULES[exerciseSel.value]; }
-  function fmtTime(t) {
-    const s = Math.max(0, Math.floor(t));
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
-  }
-
-  window.addEventListener("error", (e) => showError("Помилка: " + e.message, e.error));
-  window.addEventListener("unhandledrejection", (e) => {
-    showError("Помилка: " + (e.reason && e.reason.message ? e.reason.message : e.reason), e.reason);
-  });
-
-  // ============================================================
-  // 3. МОДЕЛЬ
-  // ============================================================
-  function readOptions() {
-    function num(input) {
-      const v = parseFloat(input.value);
-      if (isNaN(v)) return 0.5;
-      return Math.min(1, Math.max(0, v));
-    }
-    return {
-      numPoses: 3,
-      minPoseDetectionConfidence: num(detInput),
-      minPosePresenceConfidence: num(presInput),
-      minTrackingConfidence: num(trackInput)
-    };
-  }
-
-  // Стару модель закриваємо, нову створюємо. initToken захищає від гонки при швидкому перемиканні.
-  async function initModel() {
-    const token = ++initToken;
-    const old = landmarker;
-    landmarker = null;
-    if (old) {
-      try { old.close(); } catch (e) { console.error(e); }
-    }
-    setStatus("Завантажую модель...");
-    try {
-      if (!mp) {
-        mp = await import(BUNDLE_URL);
-        fileset = await mp.FilesetResolver.forVisionTasks(WASM_URL);
-      }
-      const opts = readOptions();
-      async function create(delegate) {
-        return mp.PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODELS[modelSel.value], delegate: delegate },
-          runningMode: "VIDEO",
-          numPoses: opts.numPoses,
-          minPoseDetectionConfidence: opts.minPoseDetectionConfidence,
-          minPosePresenceConfidence: opts.minPosePresenceConfidence,
-          minTrackingConfidence: opts.minTrackingConfidence
-        });
-      }
-      let lm;
-      try {
-        lm = await create("GPU");
-      } catch (gpuErr) {
-        console.error("GPU не спрацював, пробую CPU", gpuErr);
-        lm = await create("CPU");
-      }
-      if (token !== initToken) { lm.close(); return; }
-      landmarker = lm;
-      lastVideoTime = -1;
-      if (video.videoWidth) setStatus(video.paused ? "Модель готова, натисни Play" : "Аналіз...");
-      else setStatus("Модель готова, обери відео");
-    } catch (err) {
-      if (token !== initToken) return;
-      setStatus("Модель не завантажилась");
-      showError("Не вдалося завантажити модель: " + (err && err.message ? err.message : err), err);
-    }
-  }
-
-  async function applyThresholds() {
-    if (!landmarker) return;
-    try {
-      await landmarker.setOptions(readOptions());
-      lastVideoTime = -1;
-    } catch (err) {
-      console.error("setOptions не спрацював, перестворюю модель", err);
-      initModel();
-    }
-  }
-
-  // ============================================================
-  // 4. ГЕОМЕТРІЯ І ФІЛЬТРИ ТОЧОК
-  // ============================================================
-  // Кут у вершині B між променями B→A і B→C (через Math.atan2).
-  // Різниця напрямів дає кут, якщо більше 180° беремо 360 - кут.
-  function calcAngle(a, b, c) {
-    const angA = Math.atan2(a.y - b.y, a.x - b.x);
-    const angC = Math.atan2(c.y - b.y, c.x - b.x);
-    let deg = Math.abs(angA - angC) * 180 / Math.PI;
-    if (deg > 180) deg = 360 - deg;
-    return deg;
-  }
-
-  function torsoCenter(pose) {
-    const ids = [11, 12, 23, 24];
-    let sx = 0;
-    let sy = 0;
-    for (const i of ids) { sx += pose[i].x; sy += pose[i].y; }
-    return { x: sx / ids.length, y: sy / ids.length };
-  }
-
-  function torsoVisibility(pose) {
-    const ids = [11, 12, 23, 24];
-    let s = 0;
-    for (const i of ids) s += pose[i].v;
-    return s / ids.length;
-  }
-
-  function nearest(centers, pt) {
-    let best = -1;
-    let bestDist = Infinity;
-    for (let i = 0; i < centers.length; i++) {
-      const d = Math.hypot(centers[i].x - pt.x, centers[i].y - pt.y);
-      if (d < bestDist) { bestDist = d; best = i; }
-    }
-    return { idx: best, dist: bestDist };
-  }
-
-  function getRoiPixels(W, H) {
-    if (!roi) return { sx: 0, sy: 0, sw: W, sh: H };
-    const sx = Math.max(0, Math.round(roi.x0 * W));
-    const sy = Math.max(0, Math.round(roi.y0 * H));
-    const sw = Math.max(32, Math.min(W - sx, Math.round((roi.x1 - roi.x0) * W)));
-    const sh = Math.max(32, Math.min(H - sy, Math.round((roi.y1 - roi.y0) * H)));
-    return { sx: sx, sy: sy, sw: sw, sh: sh };
-  }
-
-  function pointOk(p, W, H) {
-    if (!p) return false;
-    if (p.v < FILTER.minVisibility || p.pr < FILTER.minVisibility) return false;
-    const mx = W * 0.05;
-    const my = H * 0.05;
-    return p.x >= -mx && p.x <= W + mx && p.y >= -my && p.y <= H + my;
-  }
-
-  function allOk(names, J, W, H) {
-    for (const n of names) {
-      if (!pointOk(J[n], W, H)) return false;
-    }
-    return true;
-  }
-
-  function jointsOf(pose, side) {
-    const J = {};
-    for (const name of Object.keys(JOINT)) J[name] = pose[jointIdx(name, side)];
-    return J;
-  }
-
-  // Усі кути та допоміжні величини однієї сторони. Якщо точки погано видно, величина = null.
-  function computeFeatures(J, W, H) {
-    const f = { hip: null, knee: null, elbow: null, neck: null, lean: null, hipY: null, shY: null, depth: null, forearmTilt: null };
-    if (allOk(["shoulder", "hip", "knee"], J, W, H)) f.hip = calcAngle(J.shoulder, J.hip, J.knee);
-    if (allOk(["hip", "knee", "ankle"], J, W, H)) f.knee = calcAngle(J.hip, J.knee, J.ankle);
-    if (allOk(["shoulder", "elbow", "wrist"], J, W, H)) f.elbow = calcAngle(J.shoulder, J.elbow, J.wrist);
-    if (allOk(["ear", "shoulder", "hip"], J, W, H)) f.neck = calcAngle(J.ear, J.shoulder, J.hip);
-    if (allOk(["shoulder", "hip"], J, W, H)) {
-      // Нахил корпусу до вертикалі: 0° стоїть рівно, 90° корпус горизонтальний
-      f.lean = Math.atan2(Math.abs(J.shoulder.x - J.hip.x), J.hip.y - J.shoulder.y) * 180 / Math.PI;
-      f.hipY = J.hip.y;
-      f.shY = J.shoulder.y;
-    }
-    if (allOk(["hip", "knee"], J, W, H)) {
-      const thigh = Math.hypot(J.hip.x - J.knee.x, J.hip.y - J.knee.y);
-      // depth > 0: таз нижче коліна, < 0: таз вище коліна (у частках довжини стегна)
-      if (thigh > 0) f.depth = (J.hip.y - J.knee.y) / thigh;
-    }
-    if (allOk(["elbow", "wrist"], J, W, H)) {
-      // Відхилення передпліччя від вертикалі (для жиму)
-      f.forearmTilt = Math.atan2(Math.abs(J.wrist.x - J.elbow.x), Math.abs(J.wrist.y - J.elbow.y)) * 180 / Math.PI;
-    }
-    return f;
-  }
-
-  // ---------- EMA-згладжування ----------
-  // новий = alpha * сирий + (1 - alpha) * попередній. Менше alpha = плавніше, але з запізненням.
-  function smoothVal(key, v) {
-    if (v === null) return null;
-    const prev = emaFeat[key];
-    emaFeat[key] = (prev === undefined) ? v : FILTER.emaAlpha * v + (1 - FILTER.emaAlpha) * prev;
-    return emaFeat[key];
-  }
-
-  // Швидкості за останні ~0.12–0.3 с по згладжених значеннях (в довжинах тулуба за секунду)
-  function velocities() {
-    if (hist.length < 2 || bodyScale <= 0) return null;
-    const last = hist[hist.length - 1];
-    let ref = null;
-    for (const e of hist) {
-      if (last.t - e.t <= 0.3) { ref = e; break; }
-    }
-    if (!ref) return null;
-    const dt = last.t - ref.t;
-    if (dt < 0.12) return null;
-    return {
-      hipUp: (ref.hipY - last.hipY) / dt / bodyScale,  // y росте вниз, тому «вгору» = зменшення y
-      shUp: (ref.shY - last.shY) / dt / bodyScale,
-      leanRate: (last.lean - ref.lean) / dt
-    };
-  }
-
-  // ---------- Вибір сторони ----------
-  // «Авто»: беремо сторону з вищою середньою visibility потрібних суглобів і фіксуємо її
-  // після кількох кадрів (або одразу, якщо різниця велика), щоб сторона не перемикалась посеред повтору.
-  function chooseSide(pose, rules) {
-    if (sideSel.value !== "auto") return { side: sideSel.value, ready: true };
-    if (autoSide.chosen) return { side: autoSide.chosen, ready: true };
-    function vis(s) {
-      let sum = 0;
-      for (const n of rules.needed) sum += pose[jointIdx(n, s)].v;
-      return sum / rules.needed.length;
-    }
-    autoSide.sumL += vis("left");
-    autoSide.sumR += vis("right");
-    autoSide.n++;
-    const mL = autoSide.sumL / autoSide.n;
-    const mR = autoSide.sumR / autoSide.n;
-    const provisional = mL >= mR ? "left" : "right";
-    if (autoSide.n >= TRACK.sideCalibFrames || Math.abs(mL - mR) > 0.3) {
-      autoSide.chosen = provisional;
-      return { side: provisional, ready: true };
-    }
-    return { side: provisional, ready: false };
-  }
-
-  // ============================================================
-  // 5. ТРЕКЕР ЛЮДИНИ
-  // ============================================================
-  // MediaPipe не дає стабільних ID між кадрами, тому зіставляємо позу за відстанню
-  // від центру тулуба (середня точка між плечима і стегнами).
-  //  - Єдина чітко видима людина захоплюється автоматично.
-  //  - Якщо людей кілька і ціль не вибрана, чекаємо клік користувача (аналіз не йде).
-  //  - Після фіксації беремо позу, найближчу до останнього відомого центру.
-  //    Стрибок центру більший за 15% розміру ROI (або кадру) відкидаємо як страхуючого.
-  //    Після TRACK.maxSkip пропущених кадрів підряд ціль перезахоплюється, щоб не застрягти
-  //    назавжди (наприклад, після склейки у відео).
-  //  - Після перемотування, якщо у кадрі одна людина, стрибок не перевіряємо.
-  function pickTarget(poses, centers, r) {
-    if (poses.length === 0) return -1;
-
-    if (!target.locked) {
-      if (poses.length === 1 && torsoVisibility(poses[0]) >= TRACK.autoLockMinVis) {
-        target.locked = true;
-        target.autoLocked = true;
-        target.center = centers[0];
-        target.skipped = 0;
-        relaxNext = false;
-        return 0;
-      }
-      return -1;
-    }
-
-    const res = nearest(centers, target.center);
-    const limit = TRACK.jumpFraction * Math.max(r.sw, r.sh);
-    const accept = res.dist <= limit || (relaxNext && poses.length === 1) || target.skipped >= TRACK.maxSkip;
-    relaxNext = false;
-    if (!accept) {
-      target.skipped++;
-      return -1;
-    }
-    target.skipped = 0;
-    target.center = centers[res.idx];
-    return res.idx;
-  }
-
-  function lockTargetAt(p) {
-    if (view.centers.length === 0) {
-      setTargetInfo("Немає поз для фіксації", "warn");
-      return;
-    }
-    const pt = { x: p.x * canvas.width, y: p.y * canvas.height };
-    const res = nearest(view.centers, pt);
-    target.locked = true;
-    target.autoLocked = false;
-    target.center = view.centers[res.idx];
-    target.skipped = 0;
-    relaxNext = false;
-    resetAnalysis();            // перевибір цілі = нова статистика
-    view.targetIndex = res.idx;
-    setTargetInfo("Ціль зафіксовано вручну", "");
-  }
-
-  function resetTargetState() {
-    target = { locked: false, autoLocked: false, center: null, skipped: 0 };
-    relaxNext = false;
-    view.targetIndex = -1;
-  }
-
-  // ============================================================
-  // 6. АНАЛІТИКА: стейт-машина повторів, правила, помилки
-  // ============================================================
-  function resetMachine() {
-    M = {
-      state: "INIT", topPeak: 0, lastNearTop: 0, t0: 0,
-      repMin: 0, tMin: 0, minFeat: null,
-      ascMax: 0, tAscMax: 0, ascFeat: null,
-      repSamples: [], curRepNo: 1
-    };
-  }
-
-  function resetTemporal() {
-    lastRaw = null;
-    lastAcceptedT = null;
-    emaFeat = {};
-    hist = [];
-    liveState = {};
-  }
-
-  function resetAnalysis() {
-    samples = [];
-    reps = [];
-    errors = [];
-    allWins = [];
-    analysisT = -1;
-    bodyScale = 0;
-    autoSide = { sumL: 0, sumR: 0, n: 0, chosen: null };
-    resetMachine();
-    resetTemporal();
-    lastVideoTime = -1;
-    uiDirty = true;
-    lastErrKey = null;
-  }
-
-  function rebuildWins() {
-    allWins = [];
-    for (const e of errors) {
-      for (const w of e.wins) allWins.push(w);
-    }
-  }
-
-  function dropRepErrors(n) {
-    errors = errors.filter((e) => e.rep !== n);
-    rebuildWins();
-    uiDirty = true;
-  }
-
-  function softResetMachine() {
-    if (M.state === "DESCENT" || M.state === "ASCENT") dropRepErrors(M.curRepNo);
-    resetMachine();
-    liveState = {};
-  }
-
-  function getEntry(key, rule, rep) {
-    let e = errors.find((x) => x.key === key && x.rep === rep);
-    if (!e) {
-      e = { key: key, rep: rep, text: rule.text, short: rule.short, segs: rule.segs, wins: [] };
-      errors.push(e);
-    }
-    return e;
-  }
-
-  function addWindow(e, t0, t1) {
-    const w = [Math.max(0, t0), t1];
-    e.wins.push(w);
-    allWins.push(w);
-    uiDirty = true;
-    return w;
-  }
-
-  // Подієва помилка (одноразова на повтор)
-  function addEvent(key, t0, t1) {
-    const rule = curRules().rules[key];
-    addWindow(getEntry(key, rule, M.curRepNo), t0, t1);
-  }
-
-  // «Жива» помилка з дебаунсом: умова має триматися >= FILTER.holdSec,
-  // тільки тоді створюємо запис (з початком у момент, коли умова з'явилась).
-  // Поки умова тримається, вікно подовжується; після розриву вікно закривається.
-  function live(key, cond, t) {
-    const rule = curRules().rules[key];
-    let st = liveState[key];
-    if (!st) { st = { since: null, win: null }; liveState[key] = st; }
-    if (!cond) { st.since = null; st.win = null; return; }
-    if (st.since === null) st.since = t;
-    if (st.win) { st.win[1] = t; return; }
-    if (t - st.since >= FILTER.holdSec) {
-      const e = getEntry(key, rule, reps.length + 1);
-      st.win = addWindow(e, st.since, t);
-    }
-  }
-
-  function evaluateLive(t, f, rules, vel) {
-    const R = rules.rules;
-    const inRep = (M.state === "DESCENT" || M.state === "ASCENT");
-    const ascent = (M.state === "ASCENT");
-    if (R.kneeBend) live("kneeBend", inRep && f.knee !== null && f.knee < R.kneeBend.minKnee, t);
-    if (R.tooDeep) live("tooDeep", inRep && f.hip !== null && f.hip < R.tooDeep.minHip, t);
-    if (R.neck) live("neck", inRep && f.neck !== null && (180 - f.neck) > R.neck.maxDeviation, t);
-    if (R.jerk) {
-      const cond = ascent && vel !== null && ((vel.hipUp - vel.shUp) > R.jerk.hipVsShoulderSpeed || vel.leanRate > R.jerk.leanRateDegPerSec);
-      live("jerk", cond, t);
-    }
-    if (R.lean) {
-      const fast = ascent && vel !== null && (vel.hipUp - vel.shUp) > R.lean.hipVsShoulderSpeed;
-      const tilted = ascent && f.lean !== null && f.lean > R.lean.maxLeanDeg;
-      live("lean", fast || tilted, t);
-    }
-    if (R.wristOffset) live("wristOffset", inRep && f.forearmTilt !== null && f.forearmTilt > R.wristOffset.maxTiltDeg, t);
-  }
-
-  // ---------- Стейт-машина повторів ----------
-  // INIT → TOP (Вгорі) → DESCENT (Опускання / Внизу) → ASCENT (Підйом) → повтор зараховано → TOP.
-  // Гістерезис: опускання починається нижче top.exit, повтор завершується вище top.enter,
-  // розворот внизу фіксується, коли кут піднявся на turnDelta від мінімуму. Дрібний шум
-  // не накручує повтори: потрібні мінімальна амплітуда (minRange) і тривалість (minRepSec).
-  // Якщо людина розвернулась, не дійшовши до top.enter, повтор завершується на піку
-  // (і може отримати помилку «не випрямився»), а з цього місця одразу починається наступний.
-  function enterTop(t, a) {
-    M.state = "TOP";
-    M.topPeak = a;
-    M.lastNearTop = t;
-  }
-
-  function startDescent(t, a, f, t0, topPeak) {
-    M.state = "DESCENT";
-    M.curRepNo = reps.length + 1;
-    M.t0 = t0;
-    M.topPeak = topPeak;
-    M.repMin = a;
-    M.tMin = t;
-    M.minFeat = f;
-    M.repSamples = [{ t: t0, a: topPeak }, { t: t, a: a }];
-  }
-
-  // Розворот внизу: перевіряємо швидкість опускання та глибину
-  function onTurn(rules) {
-    const R = rules.rules;
-    if (M.topPeak - M.repMin < rules.minRange) return;
-    if (R.fastDown && (M.tMin - M.t0) < R.fastDown.maxSec) addEvent("fastDown", M.t0, M.tMin);
-    if (R.shallow) {
-      let bad = M.repMin > R.shallow.maxTurnAngle;
-      if (R.shallow.hipAboveKneeMax !== undefined && M.minFeat && M.minFeat.depth !== null && M.minFeat.depth < -R.shallow.hipAboveKneeMax) bad = true;
-      if (bad) addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3);
-    }
-  }
-
-  function finishRep(rules) {
-    const tEnd = M.tAscMax;
-    const dur = tEnd - M.t0;
-    const range = M.topPeak - M.repMin;
-    if (dur < rules.minRepSec || range < rules.minRange) {
-      dropRepErrors(M.curRepNo);   // це був шум, а не повтор
-      return;
-    }
-    const S = M.repSamples.filter((s) => s.t <= tEnd);
-    const band = M.repMin + rules.bottomBand;
-    let tDownEnd = null;
-    let tUpStart = null;
-    let maxA = -Infinity;
-    for (const s of S) {
-      if (s.a > maxA) maxA = s.a;
-      if (s.a <= band) {
-        if (tDownEnd === null) tDownEnd = s.t;
-        tUpStart = s.t;
-      }
-    }
-    if (tDownEnd === null) { tDownEnd = M.tMin; tUpStart = M.tMin; }
-
-    const R = rules.rules;
-    if (R.notFullTop) {
-      let bad = M.ascMax < R.notFullTop.minTopAngle;
-      if (!bad && R.notFullTop.checkHip && M.ascFeat && M.ascFeat.hip !== null && M.ascFeat.hip < R.notFullTop.minTopAngle) bad = true;
-      if (bad) addEvent("notFullTop", tEnd - 0.4, tEnd + 0.2);
-    }
-
-    reps.push({
-      n: M.curRepNo, tStart: M.t0, tEnd: tEnd,
-      down: tDownEnd - M.t0, pause: tUpStart - tDownEnd, up: tEnd - tUpStart,
-      min: M.repMin, max: maxA
-    });
-    uiDirty = true;
-  }
-
-  function stepMachine(t, a, f, rules) {
-    const top = rules.top;
-    if (M.state === "INIT") {
-      if (a >= top.enter - 8) enterTop(t, a);
-      return;
-    }
-    if (M.state === "TOP") {
-      if (a > M.topPeak) M.topPeak = a;
-      if (a >= M.topPeak - 3) M.lastNearTop = t;   // останній момент «біля верху» = початок опускання
-      if (a < top.exit) startDescent(t, a, f, M.lastNearTop, M.topPeak);
-      return;
-    }
-    if (M.state === "DESCENT") {
-      M.repSamples.push({ t: t, a: a });
-      if (a < M.repMin) { M.repMin = a; M.tMin = t; M.minFeat = f; }
-      if (a - M.repMin >= rules.turnDelta) {
-        onTurn(rules);
-        M.state = "ASCENT";
-        M.ascMax = a;
-        M.tAscMax = t;
-        M.ascFeat = f;
-      }
-      return;
-    }
-    if (M.state === "ASCENT") {
-      M.repSamples.push({ t: t, a: a });
-      if (a > M.ascMax) { M.ascMax = a; M.tAscMax = t; M.ascFeat = f; }
-      if (a >= top.enter) {
-        finishRep(rules);
-        enterTop(t, a);
-      } else if (M.ascMax - a >= rules.turnDelta) {
-        const peak = M.ascMax;
-        const tPeak = M.tAscMax;
-        finishRep(rules);
-        startDescent(t, a, f, tPeak, peak);
-      }
-    }
-  }
-
-  function phaseText(t) {
-    if (M.state === "TOP") return "Вгорі";
-    if (M.state === "DESCENT") return (t - M.tMin >= 0.15) ? "Внизу" : "Опускання";
-    if (M.state === "ASCENT") return "Підйом";
-    return "—";
-  }
-
-  function sampleAt(t) {
-    if (samples.length === 0) return null;
-    let lo = 0;
-    let hi = samples.length - 1;
-    while (lo < hi) {
-      const mid = Math.floor((lo + hi + 1) / 2);
-      if (samples[mid].t <= t) lo = mid; else hi = mid - 1;
-    }
-    if (Math.abs(samples[lo].t - t) > 0.5) return null;
-    return samples[lo];
-  }
-
-  // ---------- Фільтр глючних кадрів + аналіз одного кадру ----------
-  // Кадр НЕ потрапляє в графік, повтори й статистику, якщо:
-  //  - visibility/presence потрібних точок < FILTER.minVisibility (або точка далеко за кадром);
-  //  - кут стрибнув більше ніж на maxJumpDeg за кадр (< maxJumpDt секунд).
-  // Далі кут згладжується EMA. В аналітику кадр іде тільки якщо його час більший за
-  // analysisT: при перемотуванні назад і повторному перегляді нічого не рахується двічі.
-  function analyzeFrame(t, pose, W, H) {
-    const rules = curRules();
-    const out = { status: "ok", angle: null, replay: false };
-
-    const sd = chooseSide(pose, rules);
-    view.side = sd.side;
-    out.side = sd.side;
-    out.sideReady = sd.ready;
-
-    const J = jointsOf(pose, sd.side);
-    view.sel = { pts: rules.needed.map((n) => J[n]), low: false };
-
-    const f = computeFeatures(J, W, H);
-    const rawMain = f[rules.mainAngle];
-
-    if (!allOk(rules.needed, J, W, H) || rawMain === null) {
-      view.sel.low = true;
-      out.status = "low";
-      return out;
-    }
-
-    if (lastRaw !== null && lastAcceptedT !== null) {
-      const dt = t - lastAcceptedT;
-      if (dt >= 0 && dt < FILTER.maxJumpDt && Math.abs(rawMain - lastRaw) > FILTER.maxJumpDeg) {
-        view.sel.low = true;
-        out.status = "jump";
-        return out;
-      }
-    }
-    lastRaw = rawMain;
-    lastAcceptedT = t;
-
-    const sf = {};
-    for (const k of Object.keys(f)) sf[k] = smoothVal(k, f[k]);
-    const a = sf[rules.mainAngle];
-    out.angle = a;
-
-    if (allOk(["shoulder", "hip"], J, W, H)) {
-      const torso = Math.hypot(J.shoulder.x - J.hip.x, J.shoulder.y - J.hip.y);
-      if (torso > bodyScale) bodyScale = torso;
-    }
-    if (sf.hipY !== null && sf.shY !== null && sf.lean !== null) {
-      hist.push({ t: t, hipY: sf.hipY, shY: sf.shY, lean: sf.lean });
-      while (hist.length > 0 && t - hist[0].t > 0.6) hist.shift();
-    }
-
-    if (!sd.ready) { out.status = "calib"; return out; }
-
-    if (t <= analysisT + 0.0005) { out.replay = true; return out; }
-    if (analysisT >= 0 && t - analysisT > FILTER.gapSec) softResetMachine();
-    analysisT = t;
-
-    stepMachine(t, a, sf, rules);
-    evaluateLive(t, sf, rules, velocities());
-    samples.push({ t: t, a: a, ph: phaseText(t) });
-    return out;
-  }
-
-  // ============================================================
-  // 7. МАЛЮВАННЯ НА ВІДЕО
-  // ============================================================
-  function activeErrors(t) {
-    return errors.filter((e) => e.wins.some((w) => t >= w[0] - 0.05 && t <= w[1] + 0.15));
-  }
-
-  function isBadAt(t) {
-    for (const w of allWins) {
-      if (t >= w[0] - 0.05 && t <= w[1] + 0.15) return true;
-    }
-    return false;
-  }
-
-  function drawSeg(p1, p2, color, width) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
-    ctx.stroke();
-  }
-
-  function drawPose(pose, lineColor, dotColor, lineW, dotR) {
-    ctx.setLineDash([]);
-    for (const conn of mp.PoseLandmarker.POSE_CONNECTIONS) {
-      drawSeg(pose[conn.start], pose[conn.end], lineColor, lineW);
-    }
-    ctx.fillStyle = dotColor;
-    for (const p of pose) {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!canvas.width) return;
-    const W = canvas.width;
-    const H = canvas.height;
-    const k = W / (canvas.clientWidth || W);   // «екранні» пікселі → пікселі canvas
-
-    if (mp) {
-      // Інші люди: напівпрозорі сірі
-      for (let i = 0; i < view.poses.length; i++) {
-        if (i === view.targetIndex) continue;
-        drawPose(view.poses[i], "rgba(180,180,180,0.35)", "rgba(180,180,180,0.35)", 2 * k, 2 * k);
-      }
-
-      if (view.targetIndex >= 0 && view.poses[view.targetIndex]) {
-        const pose = view.poses[view.targetIndex];
-        // Норма: зелений скелет, суглоби вибраного кута жовті, помилка червона
-        drawPose(pose, "#6fd08c", "#ffffff", 2.5 * k, 3 * k);
-
-        if (view.sel) {
-          const s = view.sel;
-          const col = s.low ? "#ffa726" : "#ffd600";
-          ctx.setLineDash(s.low ? [8 * k, 6 * k] : []);
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 4 * k;
-          ctx.beginPath();
-          ctx.moveTo(s.pts[0].x, s.pts[0].y);
-          ctx.lineTo(s.pts[1].x, s.pts[1].y);
-          ctx.lineTo(s.pts[2].x, s.pts[2].y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = col;
-          for (const p of s.pts) {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, 5 * k, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-
-        // Активні помилки: проблемні сегменти червоним
-        const J = jointsOf(pose, view.side);
-        const act = activeErrors(video.currentTime);
-        ctx.setLineDash([]);
-        for (const e of act) {
-          for (const sg of e.segs) {
-            const p1 = J[sg[0]];
-            const p2 = J[sg[1]];
-            drawSeg(p1, p2, "#ff5252", 6 * k);
-            ctx.fillStyle = "#ff5252";
-            for (const p of [p1, p2]) {
-              ctx.beginPath();
-              ctx.arc(p.x, p.y, 5 * k, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-        }
-      }
-    }
-
-    // Рамка активного ROI: тонкий пунктир
-    if (roi) {
-      ctx.strokeStyle = "#ffa726";
-      ctx.lineWidth = 1 * k;
-      ctx.setLineDash([6 * k, 4 * k]);
-      ctx.strokeRect(roi.x0 * W, roi.y0 * H, (roi.x1 - roi.x0) * W, (roi.y1 - roi.y0) * H);
-      ctx.setLineDash([]);
-    }
-
-    // Рамка, яку малюють мишкою
-    if (drag && drag.moved) {
-      const x0 = Math.min(drag.a.x, drag.b.x) * W;
-      const y0 = Math.min(drag.a.y, drag.b.y) * H;
-      const w = Math.abs(drag.a.x - drag.b.x) * W;
-      const h = Math.abs(drag.a.y - drag.b.y) * H;
-      ctx.strokeStyle = "#fff176";
-      ctx.lineWidth = 1 * k;
-      ctx.setLineDash([4 * k, 4 * k]);
-      ctx.strokeRect(x0, y0, w, h);
-      ctx.setLineDash([]);
-    }
-  }
-
-  // ============================================================
-  // 8. ХВИЛЬКА (графік кута в часі)
-  // ============================================================
-  // Вісь X = весь час відео, вісь Y = кут 40..190°. Хвиля росте по мірі аналізу;
-  // колір відрізка: зелений = ок, червоний = у цей момент була помилка.
-  // Пунктири: цільовий верх і низ. Біла лінія = поточний час відео.
-  const PAD = { l: 34, r: 8, t: 8, b: 14 };
-  const Y_MIN = 40;
-  const Y_MAX = 190;
-
-  function drawGraph() {
-    const dpr = window.devicePixelRatio || 1;
-    const cssW = waveCanvas.clientWidth;
-    const cssH = waveCanvas.clientHeight;
-    if (!cssW || !cssH) return;
-    const pw = Math.round(cssW * dpr);
-    const ph = Math.round(cssH * dpr);
-    if (waveCanvas.width !== pw || waveCanvas.height !== ph) {
-      waveCanvas.width = pw;
-      waveCanvas.height = ph;
-    }
-    const g = waveCtx;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, cssW, cssH);
-
-    const dur = video.duration;
-    if (!dur || !isFinite(dur)) {
-      g.fillStyle = "#666";
-      g.font = "12px system-ui";
-      g.fillText("Графік з'явиться після вибору відео", 10, 20);
-      return;
-    }
-
-    const rules = curRules();
-    const plotW = cssW - PAD.l - PAD.r;
-    const plotH = cssH - PAD.t - PAD.b;
-    function X(t) { return PAD.l + (t / dur) * plotW; }
-    function Y(a) { return PAD.t + (1 - (a - Y_MIN) / (Y_MAX - Y_MIN)) * plotH; }
-
-    // Підписи осі Y
-    g.font = "10px system-ui";
-    g.fillStyle = "#666";
-    g.strokeStyle = "#262626";
-    g.lineWidth = 1;
-    g.setLineDash([]);
-    for (const v of [60, 120, 180]) {
-      g.beginPath();
-      g.moveTo(PAD.l, Y(v));
-      g.lineTo(cssW - PAD.r, Y(v));
-      g.stroke();
-      g.fillText(v + "°", 4, Y(v) + 3);
-    }
-
-    // Орієнтири: цільовий верх і низ
-    g.setLineDash([5, 4]);
-    g.lineWidth = 1;
-    g.strokeStyle = "#5c7a5c";
-    g.beginPath();
-    g.moveTo(PAD.l, Y(rules.graphTop));
-    g.lineTo(cssW - PAD.r, Y(rules.graphTop));
-    g.stroke();
-    g.strokeStyle = "#7a6a4a";
-    g.beginPath();
-    g.moveTo(PAD.l, Y(rules.graphBottom));
-    g.lineTo(cssW - PAD.r, Y(rules.graphBottom));
-    g.stroke();
-    g.setLineDash([]);
-
-    // Хвиля: сусідні точки з однаковим кольором малюємо одним шляхом
-    g.lineWidth = 2;
-    g.lineJoin = "round";
-    let prevColor = null;
-    for (let i = 1; i < samples.length; i++) {
-      if (samples[i].t - samples[i - 1].t > 0.5) {   // розрив (пропуск або перемотування) не з'єднуємо
-        if (prevColor) g.stroke();
-        prevColor = null;
-        continue;
-      }
-      const col = isBadAt(samples[i].t) ? "#ff5252" : "#66bb6a";
-      if (col !== prevColor) {
-        if (prevColor) g.stroke();
-        g.beginPath();
-        g.strokeStyle = col;
-        g.moveTo(X(samples[i - 1].t), Y(samples[i - 1].a));
-        prevColor = col;
-      }
-      g.lineTo(X(samples[i].t), Y(samples[i].a));
-    }
-    if (prevColor) g.stroke();
-
-    // Playhead
-    const px = X(Math.min(dur, Math.max(0, video.currentTime)));
-    g.strokeStyle = "#ffffff";
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(px, PAD.t);
-    g.lineTo(px, cssH - PAD.b);
-    g.stroke();
-  }
-
-  // Клік або перетягування по графіку: переводимо X у час відео і перемотуємо
-  function graphSeek(e) {
-    const dur = video.duration;
-    if (!dur || !isFinite(dur)) return;
-    const rect = waveCanvas.getBoundingClientRect();
-    const frac = (e.clientX - rect.left - PAD.l) / (rect.width - PAD.l - PAD.r);
-    video.currentTime = Math.min(1, Math.max(0, frac)) * dur;
-  }
-
-  let graphDrag = false;
-  waveCanvas.addEventListener("pointerdown", (e) => {
-    graphDrag = true;
-    waveCanvas.setPointerCapture(e.pointerId);
-    graphSeek(e);
-  });
-  waveCanvas.addEventListener("pointermove", (e) => { if (graphDrag) graphSeek(e); });
-  waveCanvas.addEventListener("pointerup", () => { graphDrag = false; });
-  waveCanvas.addEventListener("pointercancel", () => { graphDrag = false; });
-
-  // ============================================================
-  // 9. UI: ПОВІДОМЛЕННЯ, ТАБЛИЦІ, ЖУРНАЛ
-  // ============================================================
-  function updateErrBox() {
-    const act = activeErrors(video.currentTime || 0);
-    const key = act.map((e) => e.key + e.rep).join("|");
-    if (key === lastErrKey) return;
-    lastErrKey = key;
-    if (act.length > 0) {
-      errBoxEl.classList.add("active");
-      errBoxEl.innerHTML = act.map((e) => '<div class="errline">⚠ ' + e.text + "</div>").join("");
-    } else {
-      errBoxEl.classList.remove("active");
-      errBoxEl.innerHTML = '<span class="dim">Помилок зараз немає</span>';
-    }
-  }
-
-  function seekTo(t, pause) {
-    const dur = video.duration || 0;
-    video.currentTime = Math.max(0, Math.min(dur, t));
-    if (pause) video.pause();
-  }
-
-  function renderTables() {
-    const n = reps.length;
-    let avgDown = "—";
-    let avgUp = "—";
-    if (n > 0) {
-      let sd = 0;
-      let su = 0;
-      for (const r of reps) { sd += r.down; su += r.up; }
-      avgDown = (sd / n).toFixed(1) + " с";
-      avgUp = (su / n).toFixed(1) + " с";
-    }
-    summaryEl.innerHTML = "Повторів: <b>" + n + "</b> · Середній темп: вниз <b>" + avgDown + "</b> / вгору <b>" + avgUp + "</b> · Зауважень: <b>" + errors.length + "</b>";
-
-    repsBody.innerHTML = reps.map((r) => {
-      const errs = errors.filter((e) => e.rep === r.n);
-      const st = errs.length > 0
-        ? '<span class="bad">' + errs.map((e) => e.short).join(", ") + "</span>"
-        : '<span class="ok">ОК</span>';
-      return '<tr class="click" data-t="' + r.tStart.toFixed(2) + '"><td>' + r.n + "</td><td>" + r.down.toFixed(1) + "</td><td>" +
-        r.pause.toFixed(1) + "</td><td>" + r.up.toFixed(1) + "</td><td>" + Math.round(r.min) + "°–" + Math.round(r.max) + "°</td><td>" + st + "</td></tr>";
-    }).join("");
-
-    const sorted = errors.slice().sort((a, b) => a.wins[0][0] - b.wins[0][0]);
-    logBox.innerHTML = sorted.length === 0
-      ? '<span class="dim">Помилок поки немає</span>'
-      : sorted.map((e) => {
-        const t0 = e.wins[0][0];
-        return '<div class="logrow" data-t="' + t0.toFixed(2) + '">' + fmtTime(t0) + " • Повтор " + e.rep + " — " + e.text + "</div>";
-      }).join("");
-  }
-
-  repsBody.addEventListener("click", (e) => {
-    const tr = e.target.closest("tr");
-    if (tr && tr.dataset.t !== undefined) seekTo(parseFloat(tr.dataset.t), false);
-  });
-  logBox.addEventListener("click", (e) => {
-    const row = e.target.closest(".logrow");
-    if (row && row.dataset.t !== undefined) seekTo(parseFloat(row.dataset.t) - 0.2, true);
-  });
-
-  function setConf(kind) {
-    if (kind === "ok") { confEl.textContent = "Впевненість: ОК"; confEl.style.color = "#66bb6a"; }
-    else if (kind === "low") { confEl.textContent = "Низька впевненість"; confEl.style.color = "#ffa726"; }
-    else if (kind === "jump") { confEl.textContent = "Глючний кадр відкинуто"; confEl.style.color = "#ffa726"; }
-    else if (kind === "calib") { confEl.textContent = "Вибираю сторону..."; confEl.style.color = ""; }
-    else { confEl.textContent = ""; }
-  }
-
-  function updateLabels() {
-    angleNameEl.textContent = curRules().angleName;
-    angleEl.textContent = "—";
-    angleEl.style.color = "";
-    phaseEl.textContent = "—";
-    sideInfoEl.textContent = "";
-    setConf("");
-  }
-
-  // ============================================================
-  // 10. ОБРОБКА КАДРУ
-  // ============================================================
-  function processFrame() {
-    const W = canvas.width;
-    const H = canvas.height;
-    const r = getRoiPixels(W, H);
-
-    // Вирізаємо ROI у прихований canvas і віддаємо моделі саме його
-    if (roiCanvas.width !== r.sw) roiCanvas.width = r.sw;
-    if (roiCanvas.height !== r.sh) roiCanvas.height = r.sh;
-    roiCtx.drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, r.sw, r.sh);
-
-    // timestamp у режимі VIDEO мусить строго зростати, навіть якщо відео перемотали назад
-    lastTimestampMs = Math.max(lastTimestampMs + 1, Math.round(performance.now()));
-    const result = landmarker.detectForVideo(roiCanvas, lastTimestampMs);
-
-    // Перерахунок координат із ROI у повний кадр: модель повертає x, y у частках вирізки (0..1).
-    // Множимо на розмір вирізки і додаємо зсув ROI, отримуємо пікселі повного кадру.
-    // Пікселі квадратні, тому кут по цих координатах не спотворюється.
-    const poses = result.landmarks.map((pose) => pose.map((p) => ({
-      x: r.sx + p.x * r.sw,
-      y: r.sy + p.y * r.sh,
-      v: p.visibility === undefined ? 1 : p.visibility,
-      pr: p.presence === undefined ? 1 : p.presence
-    })));
-
-    view.poses = poses;
-    view.centers = poses.map(torsoCenter);
-    view.sel = null;
-    view.targetIndex = pickTarget(poses, view.centers, r);
-
-    if (poses.length === 0) {
-      setTargetInfo("Людину не знайдено. Спробуй інший ROI або іншу модель", "warn");
-      setConf("");
-      render();
-      return;
-    }
-
-    if (view.targetIndex < 0) {
-      if (!target.locked) {
-        if (poses.length > 1) setTargetInfo("Клікни по собі на відео, щоб зафіксувати трекер", "hint");
-        else setTargetInfo("Людину видно погано. Зміни зону або ракурс", "warn");
-      } else {
-        setTargetInfo("Пропуск кадру: різкий стрибок цілі (" + target.skipped + ")", "warn");
-      }
-      setConf("");
-      render();
-      return;
-    }
-
-    setTargetInfo(target.autoLocked ? "Ціль захоплено автоматично. Не та людина? Клікни по потрібній." : "Ціль зафіксовано вручну", "");
-
-    const t = video.currentTime;
-    const res = analyzeFrame(t, poses[view.targetIndex], W, H);
-
-    if (res.status === "ok" || res.status === "calib") {
-      angleEl.textContent = Math.round(res.angle) + "°";
-      angleEl.style.color = "";
-    } else {
-      angleEl.style.color = "#ffa726";
-    }
-    setConf(res.status === "ok" ? "ok" : res.status);
-
-    const sideName = res.side === "left" ? "Ліва" : "Права";
-    sideInfoEl.textContent = "Сторона: " + sideName + (sideSel.value === "auto" ? " (авто)" : "");
-
-    const smp = sampleAt(t);
-    phaseEl.textContent = smp ? smp.ph : "—";
-
-    render();
-  }
-
-  function loop(now) {
-    requestAnimationFrame(loop);
-    drawGraph();
-    updateErrBox();
-    if (uiDirty && now - lastUiT > 150) {
-      renderTables();
-      uiDirty = false;
-      lastUiT = now;
-    }
-    if (!landmarker || !video.videoWidth || video.readyState < 2) return;
-    if (video.currentTime === lastVideoTime) return;   // цей кадр уже оброблений
-    lastVideoTime = video.currentTime;
-    try {
-      processFrame();
-    } catch (err) {
-      showError("Помилка обробки відео: " + (err && err.message ? err.message : err), err);
-    }
-  }
-
-  // ============================================================
-  // 11. МИШКА: ROI (тільки в режимі зони) і клік для фіксації цілі
-  // ============================================================
-  function toFrameNorm(e) {
-    const rect = wrap.getBoundingClientRect();
-    return {
-      x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
-      y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height))
-    };
-  }
-
-  function setRoiModeUi() {
-    hit.classList.toggle("roiMode", roiMode);
-    roiBtn.classList.toggle("active", roiMode);
-    roiBtn.textContent = roiMode ? "Протягни рамку по відео (скасувати)" : "Обвести зону (якщо є страхуючий)";
-    clearRoiBtn.hidden = !roi;
-  }
-
-  function onRoiChanged() {
-    relaxNext = true;
-    target.skipped = 0;
-    lastVideoTime = -1;
-    setRoiModeUi();
-    render();
-  }
-
-  function setRoi(a, b) {
-    const x0 = Math.min(a.x, b.x);
-    const x1 = Math.max(a.x, b.x);
-    const y0 = Math.min(a.y, b.y);
-    const y1 = Math.max(a.y, b.y);
-    if ((x1 - x0) * canvas.width < 40 || (y1 - y0) * canvas.height < 40) return false;
-    roi = { x0: x0, y0: y0, x1: x1, y1: y1 };
-    return true;
-  }
-
-  hit.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !video.videoWidth) return;
-    hit.setPointerCapture(e.pointerId);
-    const p = toFrameNorm(e);
-    drag = { startX: e.clientX, startY: e.clientY, a: p, b: p, moved: false };
-  });
-
-  hit.addEventListener("pointermove", (e) => {
-    if (!drag) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) drag.moved = true;
-    if (drag.moved && roiMode) {
-      drag.b = toFrameNorm(e);
-      render();
-    }
-  });
-
-  hit.addEventListener("pointerup", () => {
-    if (!drag) return;
-    const d = drag;
-    drag = null;
-    if (roiMode) {
-      if (d.moved && setRoi(d.a, d.b)) {
-        roiMode = false;      // зону задано, режим вимикається, щоб випадковий клік не псував кадр
-        onRoiChanged();
-      }
-    } else if (!d.moved) {
-      lockTargetAt(d.a);
-    }
-    render();
-  });
-
-  hit.addEventListener("pointercancel", () => { drag = null; render(); });
-
-  roiBtn.addEventListener("click", () => {
-    roiMode = !roiMode;
-    setRoiModeUi();
-    setStatus(roiMode ? "Режим зони: протягни рамку навколо лави й атлета" : (video.paused ? "Пауза" : "Аналіз..."));
-  });
-
-  clearRoiBtn.addEventListener("click", () => {
-    roi = null;
-    roiMode = false;
-    onRoiChanged();
-  });
-
-  document.getElementById("resetTracker").addEventListener("click", () => {
-    resetTargetState();
-    resetAnalysis();
-    view.poses = [];
-    view.centers = [];
-    view.sel = null;
-    updateLabels();
-    setTargetInfo("Трекер скинуто", "");
-    render();
-  });
-
-  // ============================================================
-  // 12. ПОДІЇ
-  // ============================================================
-  function fitWrap() {
-    if (!video.videoWidth) { wrap.style.maxWidth = "820px"; return; }
-    const aspect = video.videoWidth / video.videoHeight;
-    const maxH = Math.max(240, window.innerHeight * 0.55);
-    wrap.style.maxWidth = Math.min(820, maxH * aspect) + "px";
-  }
-  window.addEventListener("resize", () => { fitWrap(); render(); });
-
-  fileInput.addEventListener("change", () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    clearError();
-    if (currentUrl) URL.revokeObjectURL(currentUrl);
-    currentUrl = URL.createObjectURL(file);
-
-    // Нове відео: усе починаємо з нуля
-    roi = null;
-    roiMode = false;
-    resetTargetState();
-    resetAnalysis();
-    view.poses = [];
-    view.centers = [];
-    view.sel = null;
-    updateLabels();
-    setRoiModeUi();
-    setTargetInfo("", "");
-    render();
-
-    video.src = currentUrl;
-    video.load();
-  });
-
-  video.addEventListener("loadedmetadata", () => {
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    fitWrap();
-    lastVideoTime = -1;
-    setStatus(landmarker ? "Відео завантажено, натисни Play" : "Відео завантажено, чекаю модель...");
-  });
-
-  video.addEventListener("play", () => { if (landmarker && !roiMode) setStatus("Аналіз..."); });
-  video.addEventListener("pause", () => { if (landmarker && !roiMode) setStatus("Пауза"); });
-
-  // Після перемотування обробляємо кадр заново, а тимчасові стани фільтрів скидаємо
-  // (кут міг змінитися стрибком, це не глюк). Статистику не чіпаємо.
-  video.addEventListener("seeked", () => {
-    resetTemporal();
-    lastVideoTime = -1;
-    relaxNext = true;
-  });
-
-  video.addEventListener("error", () => {
-    const code = video.error ? video.error.code : "?";
-    showError("Не вдалося відкрити відео (код " + code + "). Спробуй mp4 (H.264).");
-  });
-
-  exerciseSel.addEventListener("change", () => { resetAnalysis(); updateLabels(); render(); });
-  sideSel.addEventListener("change", () => { resetAnalysis(); updateLabels(); render(); });
-  modelSel.addEventListener("change", initModel);
-  detInput.addEventListener("change", applyThresholds);
-  presInput.addEventListener("change", applyThresholds);
-  trackInput.addEventListener("change", applyThresholds);
-
-  resetMachine();
-  updateLabels();
-  setRoiModeUi();
-  fitWrap();
-  requestAnimationFrame(loop);
-  initModel();
-</script>
-</body>
+    <main id="layout">
+      <section id="left">
+        <div id="wrap">
+          <video id="video" controls playsinline muted></video>
+          <canvas id="canvas"></canvas>
+          <div id="hit"></div>
+        </div>
+
+        <div id="roiHint" class="roi-hint" hidden>
+          Режим редагування ROI: тягни за ручки або всередині рамки; за межами —
+          нова зона · Enter — Готово
+        </div>
+
+        <canvas id="wave"></canvas>
+        <div id="note">
+          Оцінка спини непряма: модель бачить лінію плече–таз і шию, а не вигин
+          хребців попереку.
+        </div>
+      </section>
+
+      <aside id="right">
+        <div class="card" id="angleCard">
+          <div id="angleName">Кут у тазі</div>
+          <div id="angle">—</div>
+          <div id="phase">—</div>
+          <div id="sideInfo"></div>
+          <div id="coordInfo"></div>
+          <div id="conf"></div>
+        </div>
+
+        <div class="card" id="errBox">
+          <span class="dim">Помилок зараз немає</span>
+        </div>
+
+        <div class="card">
+          <h3>Підхід</h3>
+          <div id="summary">Повторів: 0</div>
+        </div>
+
+        <div class="card">
+          <h3>Повтори (клік — перемотати)</h3>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th id="thDown">Вниз, с</th>
+                  <th id="thPause">Пауза, с</th>
+                  <th id="thUp">Вгору, с</th>
+                  <th>Мін°–Макс°</th>
+                  <th>Статус</th>
+                </tr>
+              </thead>
+              <tbody id="repsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Журнал помилок (клік — на паузу в цей момент)</h3>
+          <div class="scroll" id="logBox"></div>
+        </div>
+      </aside>
+    </main>
+
+    <details id="debugDetails">
+      <summary>Розширені налаштування (Debug)</summary>
+
+      <div class="row debug-row">
+        <label class="field"
+          >Модель:
+          <select id="model">
+            <option value="lite">Lite</option>
+            <option value="full">Full</option>
+            <option value="heavy" selected>Heavy</option>
+          </select>
+        </label>
+        <label class="field"
+          >Detection
+          <input
+            type="number"
+            id="detConf"
+            min="0"
+            max="1"
+            step="0.05"
+            value="0.5"
+          />
+        </label>
+        <label class="field"
+          >Presence
+          <input
+            type="number"
+            id="presConf"
+            min="0"
+            max="1"
+            step="0.05"
+            value="0.5"
+          />
+        </label>
+        <label class="field"
+          >Tracking
+          <input
+            type="number"
+            id="trackConf"
+            min="0"
+            max="1"
+            step="0.05"
+            value="0.5"
+          />
+        </label>
+      </div>
+
+      <div class="row debug-row">
+        <label class="field"
+          >Розрахунок кутів:
+          <select id="coordMode">
+            <option value="auto" selected>Авто (2D збоку / 3D інші)</option>
+            <option value="2d">Завжди 2D</option>
+            <option value="3d">Завжди 3D</option>
+          </select>
+        </label>
+        <label class="debug-check">
+          <input type="checkbox" id="invertPitch" />
+          <span>Інвертувати знак pitch</span>
+        </label>
+        <span class="debug-pill"
+          >Вертикаль тулуба: <strong id="torsoVertDebug">—</strong></span
+        >
+        <span class="debug-pill"
+          >Pitch камери: <strong id="pitchDebug">0°</strong></span
+        >
+        <span class="debug-pill"
+          >Профіль: <strong id="profileDebug">—</strong></span
+        >
+      </div>
+    </details>
+
+    <script type="module" src="./app.js"></script>
+  </body>
 </html>
