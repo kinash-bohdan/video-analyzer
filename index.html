@@ -1,208 +1,206 @@
 <!doctype html>
 <html lang="uk">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Аналізатор техніки вправ v0.05</title>
-    <link rel="stylesheet" href="./style.css" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Аналізатор техніки вправ</title>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header class="topbar">
-      <h1>Аналізатор техніки вправ <span class="ver">v0.05</span></h1>
-
-      <div class="row controls">
-        <input
-          type="file"
-          id="file"
-          accept="video/*"
-          aria-label="Обрати відео"
-        />
-
-        <label class="field"
-          >Вправа:
-          <select id="exercise">
-            <option value="rdl">Румунська тяга (RDL)</option>
-            <option value="squat">Присід</option>
-            <option value="bench">Жим лежачи</option>
-            <option value="pulldown">Вертикальна тяга (Lat Pulldown)</option>
-          </select>
-        </label>
-
-        <label class="field"
-          >Сторона:
-          <select id="side">
-            <option value="auto">Авто</option>
-            <option value="both">Обидві (симетрія)</option>
-            <option value="left">Ліва</option>
-            <option value="right">Права</option>
-          </select>
-        </label>
-
-        <button
-          type="button"
-          id="camBtn"
-          class="cam-badge"
-          aria-expanded="false"
-          aria-controls="gizmoPanel"
-        >
-          Камера: Авто (Спереду)
-        </button>
-      </div>
-
-      <div class="row actions">
-        <button type="button" id="roiBtn">Зона (ROI)</button>
-        <button type="button" id="roiDoneBtn" class="btn-ok" hidden>
-          Готово
-        </button>
-        <button type="button" id="clearRoi" class="btn-danger" hidden>
-          Скинути зону
-        </button>
-        <button type="button" id="calibBtn">
-          Поточний кадр = Мій верх (калібрування)
-        </button>
-        <button type="button" id="resetTracker">
-          Скинути трекер і статистику
-        </button>
-      </div>
-    </header>
-
-    <!-- Компактний попап 3D-гізмо камери (не перекриває весь екран) -->
-    <section
-      id="gizmoPanel"
-      class="gizmo-panel"
-      aria-label="3D-орієнтація камери"
-      hidden
-    >
-      <div class="gizmo-head">
-        <div class="gizmo-title-wrap">
-          <span class="gizmo-title">Камера (3D-гізмо)</span>
-          <span id="gizmoAngles" class="gizmo-angles">0° / 0°</span>
-        </div>
-        <button type="button" id="gizmoDone" class="btn-ok btn-sm">
-          Готово
-        </button>
-      </div>
-
-      <div class="gizmo-switch" role="group" aria-label="Модель у гізмо">
-        <button
-          type="button"
-          id="gizmoViewMannequin"
-          class="seg-btn is-active"
-          data-gizmo-view="mannequin"
-        >
-          Манекен
-        </button>
-        <button
-          type="button"
-          id="gizmoViewLive"
-          class="seg-btn"
-          data-gizmo-view="live"
-        >
-          Живий скелет із відео
-        </button>
-      </div>
-
-      <div class="gizmo-stage">
-        <canvas id="gizmoCanvas" width="316" height="240"></canvas>
-        <div class="gizmo-hint">Тягни мишкою/пальцем, щоб обертати камеру</div>
-      </div>
-
-      <div class="gizmo-presets" role="group" aria-label="Швидкі ракурси">
-        <button type="button" class="gizmo-preset" data-az="0" data-el="0">
-          Спереду
-        </button>
-        <button type="button" class="gizmo-preset" data-az="45" data-el="0">
-          45° П
-        </button>
-        <button type="button" class="gizmo-preset" data-az="-45" data-el="0">
-          45° Л
-        </button>
-        <button type="button" class="gizmo-preset" data-az="90" data-el="0">
-          Збоку П
-        </button>
-        <button type="button" class="gizmo-preset" data-az="-90" data-el="0">
-          Збоку Л
-        </button>
-        <button type="button" class="gizmo-preset" data-az="180" data-el="0">
-          Ззаду
-        </button>
-        <button type="button" class="gizmo-preset" data-el="-30">
-          Знизу (-30°)
-        </button>
-        <button type="button" class="gizmo-preset" data-el="30">
-          Зверху (+30°)
-        </button>
-        <button type="button" class="gizmo-preset" data-reset="1">
-          Скинути (0°, 0°)
-        </button>
-      </div>
-
-      <label class="gizmo-auto">
-        <input type="checkbox" id="camAuto" checked />
-        <span>Авто-визначення ракурсу</span>
-      </label>
-
-      <div id="gizmoModeInfo" class="gizmo-mode-info">
-        Режим: Авто → очікую перший кадр
-      </div>
-    </section>
-
-    <div class="status-stack">
-      <div id="status">Завантажую модель...</div>
-      <div id="targetInfo"></div>
-      <div id="calibInfo"></div>
-      <div id="camWarn" class="banner warn" hidden></div>
-      <div id="depthHint" class="banner info" hidden></div>
-      <div id="error" role="alert"></div>
-    </div>
-
-    <main id="layout">
-      <section id="left">
-        <div id="wrap">
-          <video id="video" controls playsinline muted></video>
-          <canvas id="canvas"></canvas>
-          <div id="hit"></div>
+    <div class="app">
+      <!-- ====== ШАПКА ТА ГОЛОВНІ ПЕРЕМИКАЧІ ====== -->
+      <header class="topbar">
+        <div class="title-row">
+          <h1>Аналізатор техніки вправ</h1>
+          <span class="badge">v0.05</span>
         </div>
 
-        <div id="roiHint" class="roi-hint" hidden>
-          Режим редагування ROI: тягни за ручки або всередині рамки; за межами —
-          нова зона · Enter — Готово
+        <div class="controls-row">
+          <label class="btn file-btn">
+            Вибрати файл
+            <input id="fileInput" type="file" accept="video/*" hidden />
+          </label>
+
+          <label class="ctrl">
+            Вправа:
+            <select id="exerciseSel">
+              <option value="pulldown" selected>
+                Вертикальна тяга (Lat Pulldown)
+              </option>
+              <option value="squat">Присідання (Squat)</option>
+              <option value="rdl">Румунська тяга (RDL)</option>
+              <option value="bench">Жим лежачи (Bench)</option>
+            </select>
+          </label>
+
+          <label class="ctrl">
+            Сторона:
+            <select id="sideSel">
+              <option value="auto" selected>Авто</option>
+              <option value="both">Обидві</option>
+              <option value="left">Ліва</option>
+              <option value="right">Права</option>
+            </select>
+          </label>
+
+          <button id="camBtn" class="btn cam-btn" type="button">
+            Камера: Авто
+          </button>
         </div>
 
-        <canvas id="wave"></canvas>
-        <div id="note">
-          Оцінка спини непряма: модель бачить лінію плече–таз і шию, а не вигин
-          хребців попереку.
-        </div>
-      </section>
-
-      <aside id="right">
-        <div class="card" id="angleCard">
-          <div id="angleName">Кут у тазі</div>
-          <div id="angle">—</div>
-          <div id="phase">—</div>
-          <div id="sideInfo"></div>
-          <div id="coordInfo"></div>
-          <div id="conf"></div>
-        </div>
-
-        <div class="card" id="errBox">
-          <span class="dim">Помилок зараз немає</span>
+        <div class="controls-row">
+          <button id="roiBtn" class="btn" type="button">Зона (ROI)</button>
+          <button id="roiDoneBtn" class="btn btn-accent" type="button" hidden>
+            Готово (ROI)
+          </button>
+          <button id="clearRoiBtn" class="btn" type="button" hidden>
+            Скинути ROI
+          </button>
+          <button id="calibBtn" class="btn" type="button">
+            Поточний кадр = Мій верх (калібрування)
+          </button>
+          <button id="resetTrackerBtn" class="btn" type="button">
+            Скинути трекер і статистику
+          </button>
         </div>
 
-        <div class="card">
-          <h3>Підхід</h3>
-          <div id="summary">Повторів: 0</div>
+        <div id="roiHint" class="small hint" hidden>
+          Тягни рамку навколо себе або за 8 ручок по краях. Enter — готово.
+        </div>
+        <div id="calibInfo" class="small dim"></div>
+        <div id="status" class="status">Завантаження моделі...</div>
+        <div id="targetInfo" class="small"></div>
+        <div id="error" class="err-banner"></div>
+      </header>
+
+      <!-- ====== ОСНОВНА СІТКА: ВІДЕО + ПРАВА КОЛОНКА ====== -->
+      <main class="main-grid">
+        <!-- Відео з канвасом скелета та ROI -->
+        <div class="video-col">
+          <div id="wrap" class="video-wrap">
+            <video id="video" controls playsinline></video>
+            <canvas id="canvas"></canvas>
+            <div id="hit" class="hit"></div>
+          </div>
         </div>
 
-        <div class="card">
-          <h3>Повтори (клік — перемотати)</h3>
-          <div class="scroll">
+        <!-- Права колонка -->
+        <aside class="side">
+          <!-- ====== 3D-ПАНЕЛЬ КАМЕРИ (ГІЗМО) — НАД КАРТКОЮ КУТА ====== -->
+          <div id="gizmoPanel" class="gizmo-panel" hidden>
+            <div class="gizmo-head">
+              <span>Орієнтація камери (3D)</span>
+              <div class="gizmo-tabs">
+                <button
+                  id="gizmoViewMannequin"
+                  class="btn-xs is-active"
+                  type="button"
+                >
+                  Манекен
+                </button>
+                <button id="gizmoViewLive" class="btn-xs" type="button">
+                  Живий скелет
+                </button>
+                <button id="gizmoDoneBtn" class="btn-xs" type="button">
+                  Закрити
+                </button>
+              </div>
+            </div>
+            <canvas id="gizmoCanvas" width="220" height="220"></canvas>
+            <div class="gizmo-presets">
+              <button class="btn-xs" data-az="0" data-el="0" type="button">
+                Спереду
+              </button>
+              <button class="btn-xs" data-az="180" data-el="0" type="button">
+                Ззаду
+              </button>
+              <button class="btn-xs" data-az="90" data-el="0" type="button">
+                Збоку (L)
+              </button>
+              <button class="btn-xs" data-az="-90" data-el="0" type="button">
+                Збоку (R)
+              </button>
+              <button class="btn-xs" data-reset="1" type="button">
+                Скинути
+              </button>
+            </div>
+            <div class="gizmo-opts">
+              <!-- ====== ПОЛЯ, ЯКИХ ОЧІКУЄ js/camera.js (без них скрипт падає на старті) ====== -->
+              <div id="gizmoAngles" class="small dim">0° / 0°</div>
+              <div id="gizmoModeInfo" class="small dim"></div>
+              <div id="camWarn" class="small hint" hidden></div>
+              <div id="depthHint" class="small dim" hidden></div>
+              <span id="pitchDebug" hidden>0°</span>
+              <span id="profileDebug" hidden>—</span>
+
+              <label class="small"
+                ><input id="camAuto" type="checkbox" checked /> Автовизначення
+                ракурсу</label
+              >
+              <label class="small"
+                ><input id="invertPitch" type="checkbox" /> Інвертувати
+                pitch</label
+              >
+              <label class="small">
+                Координати:
+                <select id="coordMode">
+                  <option value="auto" selected>Авто</option>
+                  <option value="3d">3D world</option>
+                  <option value="2d">2D</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <!-- ====== КАРТКА ГОЛОВНОГО КУТА + ЧІПИ ФОКУСУ (PULLDOWN) ====== -->
+          <div class="card center-card">
+            <div id="angleName" class="dim">Плече до корпусу</div>
+            <div id="angle" class="big">—</div>
+            <div id="phase">—</div>
+            <div id="sideInfo" class="dim small"></div>
+            <div id="coordInfo" class="dim small"></div>
+            <div id="conf" class="small"></div>
+            <div id="metricChips" class="chips" hidden></div>
+          </div>
+
+          <!-- ====== ПОТОЧНА ПОМИЛКА НАЖИВО ====== -->
+          <div id="errBox" class="card errbox">
+            <span class="dim">Помилок зараз немає</span>
+          </div>
+
+          <!-- ====== ВЕЛИКИЙ ЖУРНАЛ ПОМИЛОК З ФІЛЬТРАМИ Й РОЗГОРТАННЯМ ====== -->
+          <div class="card logcard" id="logCard">
+            <div class="cardhead">
+              <span>Журнал помилок (клік — пауза й фокус)</span>
+              <button id="expandLogBtn" class="btn-xs" type="button">
+                Розгорнути
+              </button>
+            </div>
+            <div id="logFilters" class="chips chips-sm" hidden></div>
+            <div id="logBox" class="logbox">
+              <span class="dim">Помилок поки немає</span>
+            </div>
+          </div>
+        </aside>
+      </main>
+
+      <!-- ====== НИЖНЯ СМУЖКА НА ВСЮ ШИРИНУ: ПІДХІД + ГРАФІК + ПОВТОРИ ====== -->
+      <section class="bottom-strip">
+        <div id="summary" class="summary-bar">
+          Повторів: <b>0</b> · Темп: тяга <b>—</b> / вгору <b>—</b> · Зауважень:
+          <b>0</b>
+        </div>
+        <canvas id="waveCanvas"></canvas>
+        <div class="card reps-card">
+          <div class="small dim" style="margin-bottom: 4px">
+            Повтори (клік — перемотати)
+          </div>
+          <div class="reps-scroll">
             <table>
               <thead>
                 <tr>
                   <th>#</th>
-                  <th id="thDown">Вниз, с</th>
+                  <th id="thDown">Тяга, с</th>
                   <th id="thPause">Пауза, с</th>
                   <th id="thUp">Вгору, с</th>
                   <th>Мін°–Макс°</th>
@@ -213,86 +211,65 @@
             </table>
           </div>
         </div>
+      </section>
 
-        <div class="card">
-          <h3>Журнал помилок (клік — на паузу в цей момент)</h3>
-          <div class="scroll" id="logBox"></div>
+      <div class="dim small note">
+        Оцінка спини непряма: модель бачить лінію плече–таз і шию, а не вигин
+        хребців попереку.
+      </div>
+
+      <!-- ====== РОЗШИРЕНІ НАЛАШТУВАННЯ (DEBUG) ====== -->
+      <details class="card debug-panel">
+        <summary>Розширені налаштування (Debug)</summary>
+        <div class="debug-grid">
+          <label class="ctrl">
+            Модель:
+            <select id="modelSel">
+              <option value="lite">lite</option>
+              <option value="full" selected>full</option>
+              <option value="heavy">heavy</option>
+            </select>
+          </label>
+          <label class="ctrl">
+            Detection:
+            <input
+              id="detInput"
+              type="number"
+              step="0.05"
+              min="0.1"
+              max="0.95"
+              value="0.5"
+            />
+          </label>
+          <label class="ctrl">
+            Presence:
+            <input
+              id="presInput"
+              type="number"
+              step="0.05"
+              min="0.1"
+              max="0.95"
+              value="0.5"
+            />
+          </label>
+          <label class="ctrl">
+            Tracking:
+            <input
+              id="trackInput"
+              type="number"
+              step="0.05"
+              min="0.1"
+              max="0.95"
+              value="0.5"
+            />
+          </label>
+          <div class="small dim">
+            Нахил тулуба: <b id="torsoVertDebug">—</b>
+          </div>
         </div>
-      </aside>
-    </main>
+      </details>
+    </div>
 
-    <details id="debugDetails">
-      <summary>Розширені налаштування (Debug)</summary>
-
-      <div class="row debug-row">
-        <label class="field"
-          >Модель:
-          <select id="model">
-            <option value="lite">Lite</option>
-            <option value="full">Full</option>
-            <option value="heavy" selected>Heavy</option>
-          </select>
-        </label>
-        <label class="field"
-          >Detection
-          <input
-            type="number"
-            id="detConf"
-            min="0"
-            max="1"
-            step="0.05"
-            value="0.5"
-          />
-        </label>
-        <label class="field"
-          >Presence
-          <input
-            type="number"
-            id="presConf"
-            min="0"
-            max="1"
-            step="0.05"
-            value="0.5"
-          />
-        </label>
-        <label class="field"
-          >Tracking
-          <input
-            type="number"
-            id="trackConf"
-            min="0"
-            max="1"
-            step="0.05"
-            value="0.5"
-          />
-        </label>
-      </div>
-
-      <div class="row debug-row">
-        <label class="field"
-          >Розрахунок кутів:
-          <select id="coordMode">
-            <option value="auto" selected>Авто (2D збоку / 3D інші)</option>
-            <option value="2d">Завжди 2D</option>
-            <option value="3d">Завжди 3D</option>
-          </select>
-        </label>
-        <label class="debug-check">
-          <input type="checkbox" id="invertPitch" />
-          <span>Інвертувати знак pitch</span>
-        </label>
-        <span class="debug-pill"
-          >Вертикаль тулуба: <strong id="torsoVertDebug">—</strong></span
-        >
-        <span class="debug-pill"
-          >Pitch камери: <strong id="pitchDebug">0°</strong></span
-        >
-        <span class="debug-pill"
-          >Профіль: <strong id="profileDebug">—</strong></span
-        >
-      </div>
-    </details>
-
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="js/main.js"></script>
   </body>
 </html>
