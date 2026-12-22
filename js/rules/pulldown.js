@@ -16,25 +16,25 @@ export const pulldownRule = {
     phases: { top: "Вгорі", down: "Тяга вниз", bottom: "Пауза внизу", up: "Повернення вгору" },
     rules: {
       notFullTop:  { minTopAngle: 120, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
-      shallow:     { maxTurnAngle: 65, wristAboveNoseTorsoFrac: 0.05, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
-      bicepsCurl:  { minElbowDeg: 85, activeBelowShoulder: 100, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
+      shallow:     { maxTurnAngle: 68, wristAboveNoseTorsoFrac: 0.05, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
+      bicepsCurl:  { minElbowDeg: 80, activeBelowShoulder: 100, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
       fastDown:    { maxSec: 0.5, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
       noPause:     { minSec: 0.3, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
       fastUp:      { minSec: 1.2, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
-      leanBack:    { maxLeanDeg: 28, activeBelowElbow: 120, segs: [["shoulder", "hip"]] },
-      swing:       { maxDeltaDeg: 15, segs: [["shoulder", "hip"]] },
-      tooLow:      { minElbow: 45, maxWristBelowShFrac: 0.48, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
-      headForward: { maxDeviation: 35, segs: [["ear", "shoulder"], ["shoulder", "hip"]] },
-      armAsym:     { maxDiffDeg: 12, maxWristHeightFrac: 0.14, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
-      shrug:       { maxDropFrac: 0.28, activeBelowElbow: 128, segs: [["ear", "shoulder"]] },
-      elbowFlare:  { maxTiltDeg: 28, activeBelowElbow: 140, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] }
+      // Пороги мають невеликий запас, щоб шум ракурсу не давав хибних спрацювань
+      leanBack:    { maxLeanDeg: 30, activeBelowShoulder: 118, segs: [["shoulder", "hip"]] },
+      swing:       { maxDeltaDeg: 18, segs: [["shoulder", "hip"]] },
+      headForward: { maxDeviation: 38, segs: [["ear", "shoulder"], ["shoulder", "hip"]] },
+      armAsym:     { maxDiffDeg: 14, maxWristHeightFrac: 0.14, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
+      shrug:       { maxDropFrac: 0.28, activeBelowShoulder: 120, segs: [["ear", "shoulder"]] },
+      elbowFlare:  { maxTiltDeg: 32, activeBelowShoulder: 128, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] }
     }
   },
 
   evaluateLive({ t, f, snap, rules, base, prof, isFrontBack, inRep, live, clearLiveKeys }) {
     const R = rules.rules;
 
-    // Контроль кута в біцепсі (> 85–90°), щоб тягнули широчайшими, а не згинали руку
+    // Контроль кута в біцепсі (> 80°), щоб тягнули широчайшими, а не згинали руку
     live(
       "bicepsCurl",
       inRep && f.shoulder !== null && f.shoulder < R.bicepsCurl.activeBelowShoulder &&
@@ -47,8 +47,9 @@ export const pulldownRule = {
 
     if (!isFrontBack) {
       const leanVal = f.backLean !== null ? f.backLean : f.lean;
+      // Використовуємо shoulder (основний кут), а не старий elbow
       live("leanBack",
-        inRep && f.elbow !== null && f.elbow < R.leanBack.activeBelowElbow && leanVal !== null && leanVal > R.leanBack.maxLeanDeg,
+        inRep && f.shoulder !== null && f.shoulder < R.leanBack.activeBelowShoulder && leanVal !== null && leanVal > R.leanBack.maxLeanDeg,
         t,
         "Надмірний завал корпусу назад (" + Math.round(leanVal) + "°, ціль ≤ " + R.leanBack.maxLeanDeg + "°)",
         "Завал " + (leanVal !== null ? Math.round(leanVal) + "°" : ""),
@@ -60,11 +61,11 @@ export const pulldownRule = {
         "Шия " + (nDev !== null ? Math.round(nDev) + "°" : ""),
         nDev !== null ? nDev - R.headForward.maxDeviation : 0);
 
-      clearLiveKeys(["armAsym", "shrug", "elbowFlare", "tooLow"]);
+      clearLiveKeys(["armAsym", "shrug", "elbowFlare"]);
       return;
     }
 
-    clearLiveKeys(["leanBack", "tooLow", "headForward"]);
+    clearLiveKeys(["leanBack", "headForward"]);
 
     // На діагональному ракурсі перспектива дає хибну різницю висоти зап'ясть —
     // перевіряємо асиметрію лише при відкаліброваній камері або чіткому прямому ракурсі
@@ -86,7 +87,7 @@ export const pulldownRule = {
     const refEarSh = (base && base.earShDistAvg !== null) ? base.earShDistAvg : state.autoEarShBase;
     if (allowShrug && curEarSh !== null && refEarSh !== null && refEarSh > 0.05) {
       const dropFrac = (refEarSh - curEarSh) / refEarSh;
-      const pulling = inRep && f.elbow !== null && f.elbow < R.shrug.activeBelowElbow;
+      const pulling = inRep && f.shoulder !== null && f.shoulder < R.shrug.activeBelowShoulder;
       live("shrug", pulling && dropFrac > R.shrug.maxDropFrac, t,
         "Задираєш плечі до вух (зменшення відстані на " + Math.round(dropFrac * 100) + "%, ціль ≤ " +
           Math.round(R.shrug.maxDropFrac * 100) + "%)",
@@ -97,7 +98,7 @@ export const pulldownRule = {
 
     const fTilt = f.forearmTiltX;
     live("elbowFlare",
-      inRep && f.elbow !== null && f.elbow < R.elbowFlare.activeBelowElbow && fTilt !== null && fTilt > R.elbowFlare.maxTiltDeg,
+      inRep && f.shoulder !== null && f.shoulder < R.elbowFlare.activeBelowShoulder && fTilt !== null && fTilt > R.elbowFlare.maxTiltDeg,
       t,
       "Завеликий відхил передпліч убік (" + Math.round(fTilt) + "°, ціль ≤ " + R.elbowFlare.maxTiltDeg + "°)",
       "Лікті " + (fTilt !== null ? Math.round(fTilt) + "°" : ""),

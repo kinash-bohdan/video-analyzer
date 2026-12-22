@@ -250,6 +250,43 @@ video {
     justify-content: center;
 }
 
+.metric-desc {
+    margin-top: 8px;
+    line-height: 1.35;
+    padding: 0 4px;
+}
+
+.review-box {
+    background: #141920;
+    border: 1px solid #354052;
+    border-left: 3px solid #ffa726;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: #e6edf3;
+}
+
+.review-box.is-good {
+    border-left-color: #66bb6a;
+    color: #b9f6ca;
+}
+
+.review-title {
+    font-weight: 600;
+    margin-bottom: 4px;
+    color: #ffcc80;
+}
+
+.review-list {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.review-list li {
+    margin: 2px 0;
+}
+
 .chips-sm {
     justify-content: flex-start;
     margin-top: 0;
@@ -346,6 +383,37 @@ video {
 .logrow.is-selected {
     background: #3b1d20;
     border-left: 2px solid #ff5252;
+}
+
+.loggroup {
+    margin-bottom: 6px;
+}
+
+.loggroup:last-child {
+    margin-bottom: 0;
+}
+
+.loggroup-head {
+    font-size: 11px;
+    font-weight: 600;
+    color: #90caf9;
+    padding: 4px 6px 2px;
+    border-top: 1px solid #222a35;
+    margin-top: 4px;
+}
+
+.loggroup:first-child .loggroup-head {
+    border-top: none;
+    margin-top: 0;
+}
+
+.more-tools summary {
+    cursor: pointer;
+    user-select: none;
+}
+
+.more-tools-row {
+    margin-top: 6px;
 }
 
 /* ====== НИЖНЯ СМУЖКА: ПІДХІД + ГРАФІК + ПОВТОРИ ====== */

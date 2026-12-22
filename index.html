@@ -12,7 +12,7 @@
       <header class="topbar">
         <div class="title-row">
           <h1>Аналізатор техніки вправ</h1>
-          <span class="badge">v0.05</span>
+          <span class="badge">v0.06</span>
         </div>
 
         <div class="controls-row">
@@ -33,36 +33,38 @@
             </select>
           </label>
 
-          <label class="ctrl">
-            Сторона:
-            <select id="sideSel">
-              <option value="auto" selected>Авто</option>
-              <option value="both">Обидві</option>
-              <option value="left">Ліва</option>
-              <option value="right">Права</option>
-            </select>
-          </label>
-
           <button id="camBtn" class="btn cam-btn" type="button">
             Камера: Авто
           </button>
         </div>
 
-        <div class="controls-row">
-          <button id="roiBtn" class="btn" type="button">Зона (ROI)</button>
-          <button id="roiDoneBtn" class="btn btn-accent" type="button" hidden>
-            Готово (ROI)
-          </button>
-          <button id="clearRoiBtn" class="btn" type="button" hidden>
-            Скинути ROI
-          </button>
-          <button id="calibBtn" class="btn" type="button">
-            Поточний кадр = Мій верх (калібрування)
-          </button>
-          <button id="resetTrackerBtn" class="btn" type="button">
-            Скинути трекер і статистику
-          </button>
-        </div>
+        <details class="more-tools">
+          <summary class="small dim">Ще інструменти (ROI, калібрування, сторона)</summary>
+          <div class="controls-row more-tools-row">
+            <label class="ctrl">
+              Сторона:
+              <select id="sideSel">
+                <option value="auto" selected>Авто</option>
+                <option value="both">Обидві</option>
+                <option value="left">Ліва</option>
+                <option value="right">Права</option>
+              </select>
+            </label>
+            <button id="roiBtn" class="btn" type="button">Зона (ROI)</button>
+            <button id="roiDoneBtn" class="btn btn-accent" type="button" hidden>
+              Готово (ROI)
+            </button>
+            <button id="clearRoiBtn" class="btn" type="button" hidden>
+              Скинути ROI
+            </button>
+            <button id="calibBtn" class="btn" type="button">
+              Поточний кадр = Мій верх (калібрування)
+            </button>
+            <button id="resetTrackerBtn" class="btn" type="button">
+              Скинути трекер і статистику
+            </button>
+          </div>
+        </details>
 
         <div id="roiHint" class="small hint" hidden>
           Тягни рамку навколо себе або за 8 ручок по краях. Enter — готово.
@@ -161,6 +163,7 @@
             <div id="coordInfo" class="dim small"></div>
             <div id="conf" class="small"></div>
             <div id="metricChips" class="chips" hidden></div>
+            <div id="metricDesc" class="metric-desc dim small" hidden></div>
           </div>
 
           <!-- ====== ПОТОЧНА ПОМИЛКА НАЖИВО ====== -->
@@ -190,6 +193,7 @@
           Повторів: <b>0</b> · Темп: тяга <b>—</b> / вгору <b>—</b> · Зауважень:
           <b>0</b>
         </div>
+        <div id="reviewBox" class="review-box" hidden></div>
         <canvas id="waveCanvas"></canvas>
         <div class="card reps-card">
           <div class="small dim" style="margin-bottom: 4px">
@@ -218,8 +222,8 @@
         хребців попереку.
       </div>
 
-      <!-- ====== РОЗШИРЕНІ НАЛАШТУВАННЯ (DEBUG) ====== -->
-      <details class="card debug-panel">
+      <!-- ====== РОЗШИРЕНІ НАЛАШТУВАННЯ (DEBUG — приховані, ID потрібні скриптам) ====== -->
+      <details class="card debug-panel" hidden>
         <summary>Розширені налаштування (Debug)</summary>
         <div class="debug-grid">
           <label class="ctrl">

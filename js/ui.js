@@ -6,13 +6,20 @@ import { activeErrors, isBadAt, sampleAt } from "./analyzer.js";
 import { updateCameraUi } from "./camera.js";
 
 // ====== КОНФІГ МЕТРИК ТА МАПА ПОМИЛКА → ВКЛАДКА (PULLDOWN) ======
+// Пороги (top/bot) синхронізовані з js/rules/pulldown.js
 export const PULLDOWN_METRICS = [
-  { id: "shoulder", label: "Плече",      title: "Плече до корпусу (широчайші)", unit: "°", yMin: 40, yMax: 185, top: 120, bot: 65 },
-  { id: "elbow",    label: "Біцепс",     title: "Кут у лікті (біцепс)",         unit: "°", yMin: 40, yMax: 185, top: 150, bot: 85 },
-  { id: "lean",     label: "Спина",      title: "Завал корпусу назад",          unit: "°", yMin: 0,  yMax: 55,  top: 28,  bot: 0 },
-  { id: "neck",     label: "Шия",        title: "Шия: відхилення вперед",       unit: "°", yMin: 0,  yMax: 60,  top: 35,  bot: 0 },
-  { id: "shrug",    label: "Трапеція",   title: "Плечі до вух",                 unit: "%", yMin: 0,  yMax: 60,  top: 28,  bot: 0 },
-  { id: "flare",    label: "Лікті вбік", title: "Відхил передпліч убік",        unit: "°", yMin: 0,  yMax: 60,  top: 28,  bot: 0 }
+  { id: "shoulder", label: "Плече",      title: "Плече до корпусу (широчайші)", unit: "°", yMin: 40, yMax: 185, top: 120, bot: 68,
+    desc: "Кут між ліктем, плечем і тазом. Показує, чи тягнеш спиною (внизу ≤ 68°, вгорі ≥ 120°)." },
+  { id: "elbow",    label: "Біцепс",     title: "Кут у лікті (біцепс)",         unit: "°", yMin: 40, yMax: 185, top: 150, bot: 80,
+    desc: "Кут плече–лікоть–зап'ястя. Занадто гострий — тягнеш біцепсом (ціль ≥ 80°)." },
+  { id: "lean",     label: "Спина",      title: "Завал корпусу назад",          unit: "°", yMin: 0,  yMax: 55,  top: 30,  bot: 0,
+    desc: "Нахил лінії плече–таз назад від вертикалі (ціль ≤ 30°)." },
+  { id: "neck",     label: "Шия",        title: "Шия: відхилення вперед",       unit: "°", yMin: 0,  yMax: 60,  top: 38,  bot: 0,
+    desc: "Відхилення лінії вухо–плече від корпусу. Може завищуватися з діагонального ракурсу (ціль ≤ 38°)." },
+  { id: "shrug",    label: "Трапеція",   title: "Плечі до вух",                 unit: "%", yMin: 0,  yMax: 60,  top: 28,  bot: 0,
+    desc: "Скорочення відстані вухо–плече під час тяги (ціль ≤ 28%)." },
+  { id: "flare",    label: "Лікті вбік", title: "Відхил передпліч убік",        unit: "°", yMin: 0,  yMax: 60,  top: 32,  bot: 0,
+    desc: "Відхил передпліччя (лікоть–зап'ястя) від вертикалі вбік (ціль ≤ 32°)." }
 ];
 
 export const ERR_TO_METRIC = {
@@ -23,7 +30,6 @@ export const ERR_TO_METRIC = {
   fastUp: "shoulder",
   bicepsCurl: "elbow",
   armAsym: "elbow",
-  tooLow: "elbow",
   leanBack: "lean",
   swing: "lean",
   headForward: "neck",
@@ -92,6 +98,7 @@ let lastChipsHtml = "";
 export function renderMetricChips() {
   const isPd = dom.exerciseSel.value === "pulldown";
   dom.metricChipsEl.hidden = !isPd;
+  dom.metricDescEl.hidden = !isPd;
   if (!isPd) return;
 
   const t = dom.video.currentTime || 0;
@@ -104,10 +111,11 @@ export function renderMetricChips() {
     return (v !== null && v !== undefined && isFinite(v)) ? Math.round(v) + m.unit : "—";
   };
 
-  // Велике число й назва ведуться активною вкладкою
+  // Велике число, назва й коротке пояснення ведуться активною вкладкою
   const fm = PULLDOWN_METRICS.find((m) => m.id === state.focusMetric) || PULLDOWN_METRICS[0];
   dom.angleNameEl.textContent = fm.title;
   dom.angleEl.textContent = fmt(fm);
+  if (dom.metricDescEl.textContent !== fm.desc) dom.metricDescEl.textContent = fm.desc;
 
   const html = PULLDOWN_METRICS.map((m) => {
     const cls = ["chip"];
@@ -264,7 +272,7 @@ export function render() {
       // ====== ПІДСВІТКА ПРОБЛЕМНОЇ ЗОНИ НА ВІДЕО ======
       const act = activeErrors(dom.video.currentTime);
       const sidesToDraw = view.sideMode === "both" ? ["left", "right"] : [view.activeSideForDraw];
-      const pulse = 0.45 + 0.55 * Math.abs(Math.sin(performance.now() * 0.01));
+      const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.004);
       const hasFocus = state.focusErrKey && performance.now() < state.focusErrUntil;
       const toDraw = hasFocus ? act.filter((e) => e.key === state.focusErrKey) : act;
       ctx.setLineDash([]);
@@ -475,6 +483,68 @@ export function seekTo(t, pause) {
   if (pause) dom.video.pause();
 }
 
+// ====== ПІДСУМКОВЕ РЕВ'Ю ПІДХОДУ (ПОМИЛКИ В > 50% ПОВТОРІВ) ======
+const REVIEW_TIPS = {
+  shallow:     "Дотягуй лікті ближче до корпусу — бракує амплітуди внизу.",
+  notFullTop:  "Повністю випрямляй руки у верхній точці.",
+  bicepsCurl:  "Менше згинай лікоть — тягни насамперед спиною, а не біцепсом.",
+  fastDown:    "Опускай/тягни трохи плавніше, без різкого зриву вниз.",
+  noPause:     "Роби коротку паузу в нижній точці.",
+  fastUp:      "Повертай руки вгору повільніше й під контролем.",
+  leanBack:    "Зменш завал корпусу назад.",
+  swing:       "Фіксуй корпус — менше розгойдування.",
+  headForward: "Тримай шию нейтрально, не висувай голову вперед (перевір також ракурс камери).",
+  armAsym:     "Вирівняй обидві руки — зараз різна висота або кут.",
+  shrug:       "Опускай плечі вниз, не задирай їх до вух.",
+  elbowFlare:  "Тримай передпліччя ближче до вертикалі."
+};
+
+function renderReviewBox(n) {
+  const el = dom.reviewBoxEl;
+  if (!el) return;
+  if (n < 2) {
+    el.hidden = true;
+    el.classList.remove("is-good");
+    el.innerHTML = "";
+    return;
+  }
+
+  // Рахуємо кількість унікальних повторів, у яких сталася кожна помилка
+  const byKey = new Map();
+  for (const e of state.errors) {
+    if (e.rep < 1 || e.rep > n) continue;
+    let set = byKey.get(e.key);
+    if (!set) { set = new Set(); byKey.set(e.key, set); }
+    set.add(e.rep);
+  }
+
+  const hits = [];
+  for (const [key, repsSet] of byKey.entries()) {
+    if (repsSet.size > n * 0.5) {
+      hits.push({
+        key,
+        count: repsSet.size,
+        pct: Math.round((repsSet.size / n) * 100),
+        tip: REVIEW_TIPS[key] || ("Повторювана помилка: " + key)
+      });
+    }
+  }
+  hits.sort((a, b) => b.count - a.count);
+
+  el.hidden = false;
+  if (hits.length === 0) {
+    el.classList.add("is-good");
+    el.innerHTML = "Добра серія: системних помилок (&gt; 50% повторів) немає.";
+    return;
+  }
+
+  el.classList.remove("is-good");
+  el.innerHTML = '<div class="review-title">На що звернути увагу (частіше ніж у 50% повторів):</div>' +
+    '<ul class="review-list">' +
+    hits.map((h) => "<li>" + escHtml(h.tip) + " <b>(" + h.count + "/" + n + ", " + h.pct + "%)</b></li>").join("") +
+    "</ul>";
+}
+
 // ====== ТАБЛИЦЯ ПОВТОРІВ, ФІЛЬТРИ ТА ЖУРНАЛ ПОМИЛОК ======
 export function renderTables() {
   const n = state.reps.length;
@@ -490,6 +560,8 @@ export function renderTables() {
   const downLabel = dom.exerciseSel.value === "pulldown" ? "тяга" : "вниз";
   dom.summaryEl.innerHTML = "Повторів: <b>" + n + "</b> · Темп: " + downLabel + " <b>" + avgDown +
     "</b> / вгору <b>" + avgUp + "</b> · Зауважень: <b>" + state.errors.length + "</b>";
+
+  renderReviewBox(n);
 
   dom.repsBody.innerHTML = state.reps.map((r) => {
     const errs = state.errors.filter((e) => e.rep === r.n);
@@ -533,15 +605,28 @@ export function renderTables() {
     : state.errors.filter((e) => e.key === state.logFilter);
   const sorted = filtered.slice().sort((a, b) => a.wins[0][0] - b.wins[0][0]);
 
+  // Групуємо помилки по повторах, щоб вони не зливалися в один список
+  const groups = new Map();
+  for (const e of sorted) {
+    let arr = groups.get(e.rep);
+    if (!arr) { arr = []; groups.set(e.rep, arr); }
+    arr.push(e);
+  }
+  const repNos = Array.from(groups.keys()).sort((a, b) => a - b);
+
   dom.logBox.innerHTML = sorted.length === 0
     ? '<span class="dim">Помилок поки немає</span>'
-    : sorted.map((e) => {
-      const t0 = e.wins[0][0];
-      // Перемотка йде на середину вікна помилки, там видно її найкраще
-      const tMid = (e.wins[0][0] + e.wins[0][1]) / 2;
-      const sel = (state.focusErrKey === e.key && state.focusErrRep === e.rep) ? " is-selected" : "";
-      return '<div class="logrow' + sel + '" data-t="' + tMid.toFixed(2) + '" data-key="' + e.key + '" data-rep="' + e.rep + '">' +
-        fmtTime(t0) + " • Повтор " + e.rep + " — " + escHtml(e.text) + "</div>";
+    : repNos.map((repNo) => {
+      const items = groups.get(repNo);
+      const rows = items.map((e) => {
+        const t0 = e.wins[0][0];
+        // Перемотка йде на середину вікна помилки, там видно її найкраще
+        const tMid = (e.wins[0][0] + e.wins[0][1]) / 2;
+        const sel = (state.focusErrKey === e.key && state.focusErrRep === e.rep) ? " is-selected" : "";
+        return '<div class="logrow' + sel + '" data-t="' + tMid.toFixed(2) + '" data-key="' + e.key + '" data-rep="' + e.rep + '">' +
+          fmtTime(t0) + " • " + escHtml(e.text) + "</div>";
+      }).join("");
+      return '<div class="loggroup"><div class="loggroup-head">Повтор ' + repNo + " (" + items.length + ")</div>" + rows + "</div>";
     }).join("");
 
   dom.thDownEl.textContent = h.down;

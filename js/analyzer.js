@@ -174,7 +174,8 @@ export function finalizeTopRule(rep, rules) {
     return;
   }
 
-  if (ex === "pulldown" && rep.topMaxWeak !== null && rep.topMaxWeak < thr) {
+  // topMaxWeak рахує кут ліктя (weakElbow), тому порівнюємо його лише коли mainAngle === "elbow"
+  if (ex === "pulldown" && rules.mainAngle === "elbow" && rep.topMaxWeak !== null && rep.topMaxWeak < thr) {
     const weakLabel = rep.topWeakSide === "left" ? "ліва" : "права";
     addEvent(
       "notFullTop",

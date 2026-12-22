@@ -45,6 +45,7 @@ export const dom = {
   coordInfoEl: document.getElementById("coordInfo"),
   confEl: document.getElementById("conf"),
   metricChipsEl: document.getElementById("metricChips"),
+  metricDescEl: document.getElementById("metricDesc"),
 
   errBoxEl: document.getElementById("errBox"),
   logCardEl: document.getElementById("logCard"),
@@ -53,6 +54,7 @@ export const dom = {
   logBox: document.getElementById("logBox"),
 
   summaryEl: document.getElementById("summary"),
+  reviewBoxEl: document.getElementById("reviewBox"),
   waveCanvas: document.getElementById("waveCanvas"),
   waveCtx: document.getElementById("waveCanvas").getContext("2d"),
   thDownEl: document.getElementById("thDown"),
