@@ -398,6 +398,10 @@ video {
     border-left: 2px solid #ff5252;
 }
 
+.logrow.is-err {
+    color: #ff9e9e;
+}
+
 .logrow.is-warn {
     color: #ffd54f;
 }

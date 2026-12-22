@@ -225,11 +225,6 @@ dom.expandLogBtn.addEventListener("click", () => {
   dom.expandLogBtn.textContent = open ? "Згорнути" : "Розгорнути";
 });
 
-dom.repsBody.addEventListener("click", (e) => {
-  const tr = e.target.closest("tr");
-  if (tr && tr.dataset.t !== undefined) seekTo(parseFloat(tr.dataset.t), false);
-});
-
 dom.logBox.addEventListener("click", (e) => {
   const row = e.target.closest(".logrow");
   if (!row || row.dataset.t === undefined) return;

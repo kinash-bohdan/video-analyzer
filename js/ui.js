@@ -88,9 +88,6 @@ export function updateLabels() {
   dom.phaseEl.textContent = "—";
   dom.sideInfoEl.textContent = "";
   dom.coordInfoEl.textContent = "";
-  dom.thDownEl.textContent = rules.headers.down;
-  dom.thPauseEl.textContent = rules.headers.pause;
-  dom.thUpEl.textContent = rules.headers.up;
   setConf("");
   updateCameraUi();
   renderMetricChips();
@@ -475,6 +472,7 @@ export function updateErrBox() {
   state.lastErrKey = key;
   if (act.length > 0) {
     const hasErr = act.some((e) => e.level !== "warn");
+    dom.errBoxEl.hidden = false;
     dom.errBoxEl.classList.toggle("active", hasErr);
     dom.errBoxEl.classList.toggle("is-warn", !hasErr);
     dom.errBoxEl.innerHTML = act.map((e) =>
@@ -483,8 +481,9 @@ export function updateErrBox() {
         : '<div class="errline">⚠ ' + escHtml(e.text) + "</div>"
     ).join("");
   } else {
+    dom.errBoxEl.hidden = true;
     dom.errBoxEl.classList.remove("active", "is-warn");
-    dom.errBoxEl.innerHTML = '<span class="dim">Помилок зараз немає</span>';
+    dom.errBoxEl.innerHTML = "";
   }
 }
 
@@ -578,16 +577,6 @@ export function renderTables() {
 
   renderReviewBox(n);
 
-  dom.repsBody.innerHTML = state.reps.map((r) => {
-    const errs = state.errors.filter((e) => e.rep === r.n);
-    const st = errs.length > 0
-      ? errs.map((e) => '<span class="' + (e.level === "warn" ? "warn" : "bad") + '">' + escHtml(e.short) + "</span>").join(", ")
-      : '<span class="ok">ОК</span>';
-    return '<tr class="click" data-t="' + r.tStart.toFixed(2) + '"><td>' + r.n + "</td><td>" +
-      r.down.toFixed(1) + "</td><td>" + r.pause.toFixed(1) + "</td><td>" + r.up.toFixed(1) + "</td><td>" +
-      Math.round(r.min) + "°–" + Math.round(r.max) + "°</td><td>" + st + "</td></tr>";
-  }).join("");
-
   const isPd = dom.exerciseSel.value === "pulldown";
   dom.logFiltersEl.hidden = !isPd || state.errors.length === 0;
   if (isPd && state.errors.length > 0) {
@@ -638,14 +627,10 @@ export function renderTables() {
         // Перемотка йде на середину вікна помилки, там видно її найкраще
         const tMid = (e.wins[0][0] + e.wins[0][1]) / 2;
         const sel = (state.focusErrKey === e.key && state.focusErrRep === e.rep) ? " is-selected" : "";
-        const warnCls = e.level === "warn" ? " is-warn" : "";
+        const warnCls = e.level === "warn" ? " is-warn" : " is-err";
         return '<div class="logrow' + sel + warnCls + '" data-t="' + tMid.toFixed(2) + '" data-key="' + e.key + '" data-rep="' + e.rep + '">' +
           fmtTime(t0) + " • " + escHtml(e.text) + "</div>";
       }).join("");
       return '<div class="loggroup"><div class="loggroup-head">Повтор ' + repNo + " (" + items.length + ")</div>" + rows + "</div>";
     }).join("");
-
-  dom.thDownEl.textContent = h.down;
-  dom.thPauseEl.textContent = h.pause;
-  dom.thUpEl.textContent = h.up;
 }

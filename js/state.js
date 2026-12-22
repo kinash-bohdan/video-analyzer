@@ -57,10 +57,6 @@ export const dom = {
   reviewBoxEl: document.getElementById("reviewBox"),
   waveCanvas: document.getElementById("waveCanvas"),
   waveCtx: document.getElementById("waveCanvas").getContext("2d"),
-  thDownEl: document.getElementById("thDown"),
-  thPauseEl: document.getElementById("thPause"),
-  thUpEl: document.getElementById("thUp"),
-  repsBody: document.getElementById("repsBody"),
 
   modelSel: document.getElementById("modelSel"),
   detInput: document.getElementById("detInput"),

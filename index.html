@@ -12,7 +12,7 @@
       <header class="topbar">
         <div class="title-row">
           <h1>Аналізатор техніки вправ</h1>
-          <span class="badge">v0.07</span>
+          <span class="badge">v0.08</span>
         </div>
 
         <div class="controls-row">
@@ -159,29 +159,28 @@
             <div id="angleName" class="dim">Плече до корпусу</div>
             <div id="angle" class="big">—</div>
             <div id="phase">—</div>
-            <div id="sideInfo" class="dim small"></div>
-            <div id="coordInfo" class="dim small"></div>
-            <div id="conf" class="small"></div>
+            <!-- Технічні поля приховані, але ID лишені для скриптів -->
+            <div id="sideInfo" class="dim small" hidden></div>
+            <div id="coordInfo" class="dim small" hidden></div>
+            <div id="conf" class="small" hidden></div>
             <div id="metricChips" class="chips" hidden></div>
             <div id="metricDesc" class="metric-desc dim small" hidden></div>
           </div>
 
-          <!-- ====== ПОТОЧНА ПОМИЛКА НАЖИВО ====== -->
-          <div id="errBox" class="card errbox">
-            <span class="dim">Помилок зараз немає</span>
-          </div>
+          <!-- ====== ПОТОЧНЕ ЗАУВАЖЕННЯ (показується тільки коли воно є) ====== -->
+          <div id="errBox" class="card errbox" hidden></div>
 
-          <!-- ====== ВЕЛИКИЙ ЖУРНАЛ ПОМИЛОК З ФІЛЬТРАМИ Й РОЗГОРТАННЯМ ====== -->
+          <!-- ====== ВЕЛИКИЙ ЖУРНАЛ ЗАУВАЖЕНЬ З ФІЛЬТРАМИ Й РОЗГОРТАННЯМ ====== -->
           <div class="card logcard" id="logCard">
             <div class="cardhead">
-              <span>Журнал помилок (клік — пауза й фокус)</span>
+              <span>Зауваження (клік — показати на відео)</span>
               <button id="expandLogBtn" class="btn-xs" type="button">
                 Розгорнути
               </button>
             </div>
             <div id="logFilters" class="chips chips-sm" hidden></div>
             <div id="logBox" class="logbox">
-              <span class="dim">Помилок поки немає</span>
+              <span class="dim">Зауважень поки немає</span>
             </div>
           </div>
         </aside>
@@ -195,24 +194,6 @@
         </div>
         <div id="reviewBox" class="review-box" hidden></div>
         <canvas id="waveCanvas"></canvas>
-        <details class="card reps-card reps-details">
-          <summary class="small dim">Деталі по повторах (таблиця, клік — перемотати)</summary>
-          <div class="reps-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th id="thDown">Тяга, с</th>
-                  <th id="thPause">Пауза, с</th>
-                  <th id="thUp">Вгору, с</th>
-                  <th>Мін°–Макс°</th>
-                  <th>Статус</th>
-                </tr>
-              </thead>
-              <tbody id="repsBody"></tbody>
-            </table>
-          </div>
-        </details>
       </section>
 
       <div class="dim small note">
