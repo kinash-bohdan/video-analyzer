@@ -6,7 +6,7 @@ export const squatRule = {
     mainAngle: "knee",
     needed: ["hip", "knee", "ankle"],
     top: { enter: 166, exit: 150 },
-    turnDelta: 8,
+    turnDelta: 14,
     minRepSec: 0.8,
     minRange: 30,
     bottomBand: 6,
@@ -17,8 +17,8 @@ export const squatRule = {
     rules: {
       fastDown:     { maxSec: 1.0, segs: [["hip", "knee"], ["knee", "ankle"]] },
       // На 3D front/back MediaPipe занижує кут коліна приблизно на ~20–25° (як і в getEffectiveTop)
-      shallow:      { maxTurnAngle: 105, maxTurnAngleFront: 112, maxTurnAngleFront3D: 85, warnMargin: 6, hipAboveKneeMax: 0.10, segs: [["hip", "knee"], ["knee", "ankle"]] },
-      notFullTop:   { minTopAngle: 162, minHipTopSide: 160, segs: [["hip", "knee"], ["knee", "ankle"]] },
+      shallow:      { maxTurnAngle: 105, maxTurnAngleFront: 112, maxTurnAngleFront3D: 85, warnMargin: 6, hipAboveKneeMax: 0.10, hipAboveKneeWarn: 0.06, segs: [["hip", "knee"], ["knee", "ankle"]] },
+      notFullTop:   { minTopAngle: 162, minHipTopSide: 160, warnMargin: 6, segs: [["hip", "knee"], ["knee", "ankle"]] },
       lean:         { hipVsShoulderSpeed: 0.6, maxLeanDeg: 60, segs: [["shoulder", "hip"]] },
       valgus:       { minKneeToAnkleRatio: 0.78, activeBelowKnee: 145, segs: [["hip", "knee"], ["knee", "ankle"]] },
       // Без калібрування («Мій верх») камера під кутом дає перспективу 10–18% на плечах і тазі
@@ -65,12 +65,15 @@ export const squatRule = {
       const vDiff = vel !== null ? vel.hipUp - vel.shUp : 0;
       const fast = ascent && vel !== null && vDiff > R.lean.hipVsShoulderSpeed;
       const tilted = ascent && f.lean !== null && f.lean > R.lean.maxLeanDeg;
+      const tiltedWarn = tilted && !fast && f.lean <= R.lean.maxLeanDeg + 6;
       const msg = tilted
-        ? "Корпус завалюється вперед (нахил " + Math.round(f.lean) + "°, ціль ≤ " + R.lean.maxLeanDeg + "°)"
+        ? (tiltedWarn ? "Корпус трохи нахиляється вперед (" : "Корпус завалюється вперед (нахил ") +
+          Math.round(f.lean) + "°, ціль ≤ " + R.lean.maxLeanDeg + "°)"
         : "Корпус завалюється вперед (таз швидший за плечі на " + vDiff.toFixed(2) + ", ціль ≤ " + R.lean.hipVsShoulderSpeed + ")";
       live("lean", fast || tilted, t, msg,
-        tilted ? "Нахил " + Math.round(f.lean) + "°" : "Корпус вперед",
-        tilted ? f.lean - R.lean.maxLeanDeg : vDiff * 10);
+        tilted ? (tiltedWarn ? "На грані " : "Нахил ") + Math.round(f.lean) + "°" : "Корпус вперед",
+        tilted ? f.lean - R.lean.maxLeanDeg : vDiff * 10,
+        tiltedWarn ? "warn" : "err");
     } else {
       clearLiveKeys(["lean"]);
     }
@@ -88,34 +91,55 @@ export const squatRule = {
     const kRatio = snap.kneeToAnkleRatio;
     const valgusCond = inRep && kRatio !== null && f.knee !== null &&
       f.knee < R.valgus.activeBelowKnee && kRatio < R.valgus.minKneeToAnkleRatio;
+    const valgusWarn = valgusCond && kRatio >= R.valgus.minKneeToAnkleRatio - 0.06;
     live("valgus", valgusCond, t,
-      "Зведення колін усередину (вальгус: " + Math.round((kRatio || 0) * 100) + "% ширини стоп, ціль ≥ " +
+      (valgusWarn ? "Коліна трохи зводяться (вальгус: " : "Зведення колін усередину (вальгус: ") +
+        Math.round((kRatio || 0) * 100) + "% ширини стоп, ціль ≥ " +
         Math.round(R.valgus.minKneeToAnkleRatio * 100) + "%)",
-      "Вальгус " + (kRatio !== null ? Math.round(kRatio * 100) + "%" : ""),
-      kRatio !== null ? R.valgus.minKneeToAnkleRatio - kRatio : 0);
+      (valgusWarn ? "На грані " : "Вальгус ") + (kRatio !== null ? Math.round(kRatio * 100) + "%" : ""),
+      kRatio !== null ? R.valgus.minKneeToAnkleRatio - kRatio : 0,
+      valgusWarn ? "warn" : "err");
 
     const dHipY = snap.hipDeltaY !== null ? Math.abs(snap.hipDeltaY - baseHipY) : 0;
     const dHipX = snap.hipShiftX !== null ? Math.abs(snap.hipShiftX - baseHipX) : 0;
     const hipShiftThr = base ? R.pelvisShift.maxShiftFrac : (R.pelvisShift.maxShiftFracUncalib || R.pelvisShift.maxShiftFrac);
+    const hipWm = R.pelvisShift.warnMargin !== undefined ? R.pelvisShift.warnMargin : 0.04;
     const pelvisBad = inRep && (dHipY > R.pelvisShift.maxHeightFrac || dHipX > hipShiftThr);
+    const pelvisWarn = pelvisBad &&
+      dHipY <= R.pelvisShift.maxHeightFrac + hipWm &&
+      dHipX <= hipShiftThr + hipWm;
     const pelvisTxt = dHipX >= dHipY
-      ? "Перекіс таза / зміщення вбік (зсув " + (dHipX * 100).toFixed(1) + "%, ціль ≤ " + Math.round(hipShiftThr * 100) + "%)"
-      : "Перекіс таза / зміщення вбік (перекіс " + (dHipY * 100).toFixed(1) + "%, ціль ≤ " + Math.round(R.pelvisShift.maxHeightFrac * 100) + "%)";
+      ? (pelvisWarn ? "Невеликий зсув таза вбік (" : "Перекіс таза / зміщення вбік (зсув ") +
+        (dHipX * 100).toFixed(1) + "%, ціль ≤ " + Math.round(hipShiftThr * 100) + "%)"
+      : (pelvisWarn ? "Невеликий перекіс таза (" : "Перекіс таза / зміщення вбік (перекіс ") +
+        (dHipY * 100).toFixed(1) + "%, ціль ≤ " + Math.round(R.pelvisShift.maxHeightFrac * 100) + "%)";
     live("pelvisShift", pelvisBad, t, pelvisTxt,
-      "Таз " + (Math.max(dHipX, dHipY) * 100).toFixed(0) + "%", Math.max(dHipX, dHipY));
+      (pelvisWarn ? "На грані " : "Таз ") + (Math.max(dHipX, dHipY) * 100).toFixed(0) + "%",
+      Math.max(dHipX, dHipY),
+      pelvisWarn ? "warn" : "err");
 
     const dShY = Math.abs(snap.shDeltaY - baseSh);
     const shThr = base ? R.shoulderTilt.maxHeightFrac : (R.shoulderTilt.maxHeightFracUncalib || R.shoulderTilt.maxHeightFrac);
-    live("shoulderTilt", inRep && dShY > shThr, t,
-      "Перекіс плечей / грифа (" + (dShY * 100).toFixed(1) + "% ширини плечей, ціль ≤ " +
+    const shWm = R.shoulderTilt.warnMargin !== undefined ? R.shoulderTilt.warnMargin : 0.04;
+    const shCond = inRep && dShY > shThr;
+    const shWarn = shCond && dShY <= shThr + shWm;
+    live("shoulderTilt", shCond, t,
+      (shWarn ? "Невеликий перекіс плечей (" : "Перекіс плечей / грифа (") +
+        (dShY * 100).toFixed(1) + "% ширини плечей, ціль ≤ " +
         Math.round(shThr * 100) + "%)",
-      "Плечі " + (dShY * 100).toFixed(0) + "%", dShY);
+      (shWarn ? "На грані " : "Плечі ") + (dShY * 100).toFixed(0) + "%",
+      dShY,
+      shWarn ? "warn" : "err");
 
     const legDiff = f.kneeDiff;
-    live("legAsym", inRep && legDiff !== null && legDiff > R.legAsym.maxDiffDeg, t,
-      "Асиметрія згину ніг (різниця " + Math.round(legDiff) + "°, ціль ≤ " + R.legAsym.maxDiffDeg + "°)",
-      "Асим. ніг " + (legDiff !== null ? Math.round(legDiff) + "°" : ""),
-      legDiff !== null ? legDiff - R.legAsym.maxDiffDeg : 0);
+    const legCond = inRep && legDiff !== null && legDiff > R.legAsym.maxDiffDeg;
+    const legWarn = legCond && legDiff <= R.legAsym.maxDiffDeg + 4;
+    live("legAsym", legCond, t,
+      (legWarn ? "Невелика асиметрія ніг (" : "Асиметрія згину ніг (різниця ") +
+        Math.round(legDiff) + "°, ціль ≤ " + R.legAsym.maxDiffDeg + "°)",
+      (legWarn ? "На грані " : "Асим. ніг ") + (legDiff !== null ? Math.round(legDiff) + "°" : ""),
+      legDiff !== null ? legDiff - R.legAsym.maxDiffDeg : 0,
+      legWarn ? "warn" : "err");
   },
 
   onTurn({ M, rules, isFrontBack, addEvent }) {
@@ -142,7 +166,20 @@ export const squatRule = {
     const badAng = M.repMin > thr + margin;
     const warnAng = M.repMin > thr && !badAng;
     const depth = M.minFeat ? M.minFeat.depth : null;
-    const badDepth = depth !== null && depth < -sh.hipAboveKneeMax;
+    const depthWarn = sh.hipAboveKneeWarn !== undefined ? sh.hipAboveKneeWarn : 0.06;
+    const depthTooHigh = depth !== null && depth < -sh.hipAboveKneeMax;
+    const badDepth = depth !== null && depth < -(sh.hipAboveKneeMax + depthWarn);
+    const warnDepth = depthTooHigh && !badDepth;
+
+    // Якщо коліно явно глибоке (≤ 90°), а depth показує «таз високо» — це суперечність даних (оклюзія/ракурс), а не доведений недосід
+    if (!badAng && !warnAng && depthTooHigh && M.repMin <= 90) {
+      addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3,
+        "Перевір глибину вручну (розходження: кут " + Math.round(M.repMin) + "°, але таз вище коліна на " +
+          Math.round(-depth * 100) + "%)",
+        "Глибина?", undefined, "warn");
+      return;
+    }
+
     if (badAng || badDepth) {
       const msg = badAng
         ? "Недосід (мін. " + fmtDegSmart(M.repMin, thr) + ", ціль ≤ " + thr + "°)"
@@ -150,9 +187,12 @@ export const squatRule = {
           Math.round(sh.hipAboveKneeMax * 100) + "%; мін. " + Math.round(M.repMin) + "°)";
       addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3, msg,
         "Недосід " + fmtDegSmart(M.repMin, thr));
-    } else if (warnAng) {
-      addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3,
-        "Майже досів (мін. " + fmtDegSmart(M.repMin, thr) + ", ціль ≤ " + thr + "°)",
+    } else if (warnAng || warnDepth) {
+      const msg = warnAng
+        ? "Майже досів (мін. " + fmtDegSmart(M.repMin, thr) + ", ціль ≤ " + thr + "°)"
+        : "Майже досів (таз вище коліна на " + Math.round(-depth * 100) + "%, ціль ≤ " +
+          Math.round(sh.hipAboveKneeMax * 100) + "%; мін. " + Math.round(M.repMin) + "°)";
+      addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3, msg,
         "На грані " + fmtDegSmart(M.repMin, thr), undefined, "warn");
     }
   }

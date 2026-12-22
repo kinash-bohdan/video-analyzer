@@ -170,6 +170,10 @@ function drawPose(ctx, pose, lineColor, dotColor, lineW, dotR) {
 
 // Дуга кута у вершині двох відрізків помилки + підпис із короткою назвою та значенням
 function drawErrAngle(ctx, J, e, k) {
+  const isWarn = e.level === "warn";
+  const mainCol = isWarn ? "#ffd54f" : "#ff5252";
+  const fillCol = isWarn ? "rgba(255, 213, 79, 0.24)" : "rgba(255, 82, 82, 0.28)";
+  const textCol = isWarn ? "#ffe082" : "#ff8a80";
   const a = e.segs[0];
   const b = e.segs[1];
   const noArc = e.key === "fastDown" || e.key === "noPause" || e.key === "fastUp";
@@ -187,8 +191,8 @@ function drawErrAngle(ctx, J, e, k) {
     while (diff > Math.PI) diff -= 2 * Math.PI;
     while (diff < -Math.PI) diff += 2 * Math.PI;
     const r = 34 * k;
-    ctx.fillStyle = "rgba(255, 82, 82, 0.28)";
-    ctx.strokeStyle = "#ff5252";
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = mainCol;
     ctx.lineWidth = 2 * k;
     ctx.beginPath();
     ctx.moveTo(v.x, v.y);
@@ -210,9 +214,9 @@ function drawErrAngle(ctx, J, e, k) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const tw = ctx.measureText(e.short).width + 10 * k;
-  ctx.fillStyle = "rgba(20, 8, 10, 0.85)";
+  ctx.fillStyle = isWarn ? "rgba(26, 20, 6, 0.88)" : "rgba(20, 8, 10, 0.85)";
   ctx.fillRect(lx - tw / 2, ly - 10 * k, tw, 20 * k);
-  ctx.fillStyle = "#ff8a80";
+  ctx.fillStyle = textCol;
   ctx.fillText(e.short, lx, ly);
   ctx.restore();
 }
@@ -265,6 +269,7 @@ export function render() {
       const toDraw = hasFocus ? act.filter((e) => e.key === state.focusErrKey) : act;
       ctx.setLineDash([]);
       for (const e of toDraw) {
+        const segCol = e.level === "warn" ? "#ffd54f" : "#ff5252";
         for (const s of sidesToDraw) {
           const J = jointsOf(pose, s);
           for (const sg of e.segs) {
@@ -273,8 +278,8 @@ export function render() {
             if (!p1 || !p2) continue;
             ctx.save();
             ctx.globalAlpha = hasFocus ? pulse : 0.92;
-            drawSeg(ctx, p1, p2, "#ff5252", (hasFocus ? 8 : 5.5) * k);
-            ctx.fillStyle = "#ff5252";
+            drawSeg(ctx, p1, p2, segCol, (hasFocus ? 8 : 5.5) * k);
+            ctx.fillStyle = segCol;
             for (const p of [p1, p2]) {
               ctx.beginPath();
               ctx.arc(p.x, p.y, (hasFocus ? 6 : 4.8) * k, 0, Math.PI * 2);

@@ -417,13 +417,24 @@ export function setGizmoOpen(open) {
   }
 }
 
+// Стан стабілізації авто-ракурсу (скидається коли cam.autoHasData === false)
+let autoFrames = 0;
+let lockedProfile = null;
+let candProfile = null;
+let candFrames = 0;
+
 export function updateAutoCamera(pose2D, pose3DRaw) {
   if (!cam.auto || !pose2D) return;
   const lSh = pose2D[11], rSh = pose2D[12], lHip = pose2D[23], rHip = pose2D[24];
   if (!lSh || !rSh || !lHip || !rHip) return;
   if (Math.min(lSh.v, rSh.v, lHip.v, rHip.v) < 0.45) return;
 
+  // Ігноруємо крупний план / вихід з кадру (людина підійшла впритул або таз обрізаний знизу)
+  const W = dom.canvas.width || 1;
+  const H = dom.canvas.height || 1;
   const shW = Math.hypot(lSh.x - rSh.x, lSh.y - rSh.y);
+  if (shW > W * 0.55 || lHip.y > H * 0.96 || rHip.y > H * 0.96) return;
+
   const torsoLen = Math.hypot(
     (lSh.x + rSh.x) * 0.5 - (lHip.x + rHip.x) * 0.5,
     (lSh.y + rSh.y) * 0.5 - (lHip.y + rHip.y) * 0.5
@@ -458,13 +469,44 @@ export function updateAutoCamera(pose2D, pose3DRaw) {
   if (!cam.autoHasData) {
     cam.autoAzSmoothed = targetAz;
     cam.autoHasData = true;
+    autoFrames = 1;
+    lockedProfile = profileFromAz(targetAz);
+    candProfile = null;
+    candFrames = 0;
   } else {
+    autoFrames++;
     let diff = targetAz - cam.autoAzSmoothed;
     while (diff > 180) diff -= 360;
     while (diff < -180) diff += 360;
-    cam.autoAzSmoothed = normalizeAz(cam.autoAzSmoothed + diff * 0.08);
+    // Після перших ~0.7 с плавніше тримаємо статичний ракурс, щоб відхилення корпуса не крутило гізмо щоповтору
+    const alpha = autoFrames < 20 ? 0.08 : 0.03;
+    cam.autoAzSmoothed = normalizeAz(cam.autoAzSmoothed + diff * alpha);
+
+    // Жорсткий гістерезис зміни profile: перемикаємо лише якщо новий ракурс тримається стабільно (~1.5 с)
+    const rawProf = profileFromAz(cam.autoAzSmoothed);
+    if (autoFrames < 25) {
+      lockedProfile = rawProf;
+      cam.az = cam.autoAzSmoothed;
+      candProfile = null;
+      candFrames = 0;
+    } else if (rawProf !== lockedProfile) {
+      if (candProfile === rawProf) candFrames++;
+      else { candProfile = rawProf; candFrames = 1; }
+      if (candFrames >= 45) {
+        lockedProfile = rawProf;
+        cam.az = cam.autoAzSmoothed;
+        candProfile = null;
+        candFrames = 0;
+      }
+    } else {
+      candProfile = null;
+      candFrames = 0;
+    }
   }
-  cam.az = cam.autoAzSmoothed;
+
+  if (autoFrames <= 1) cam.az = cam.autoAzSmoothed;
   cam.el = 0;
   updateCameraUi(true); // гізмо перемалюється один раз наприкінці processFrame
+  // Зафіксуємо стабілізований profile, щоб updateCameraUi не перемикав 2D↔3D на межі зон посеред повтору
+  if (lockedProfile) cam.profile = lockedProfile;
 }

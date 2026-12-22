@@ -171,6 +171,8 @@ export function shouldUse3D() {
   const mode = dom.coordModeSel ? dom.coordModeSel.value : "auto";
   if (mode === "3d") return true;
   if (mode === "2d") return false;
+  // На чистому боковому ракурсі без сильного нахилу камери беремо 2D — 3D занижує кути біля 180° і спотворює depth
+  if (cam.profile === "side" && Math.abs(cam.el) < 18) return false;
   return true;
 }
 

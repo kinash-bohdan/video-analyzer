@@ -30,7 +30,8 @@ export function resetMachine() {
     repLeanPeakT: 0,
     repSamples: [],
     curRepNo: 1,
-    activeTopRep: null
+    activeTopRep: null,
+    repHadGap: false
   };
 }
 
@@ -115,8 +116,9 @@ function addEvent(key, t0, t1, text, short, repNo, level) {
   addWindow(e, t0, t1);
 }
 
-function live(key, cond, t, text, short, severity) {
+function live(key, cond, t, text, short, severity, level) {
   const rule = curRules().rules[key];
+  const lv = level || "err";
   let st = state.liveState[key];
   if (!st) { st = { since: null, win: null, entry: null }; state.liveState[key] = st; }
   if (!cond) { st.since = null; st.win = null; st.entry = null; return; }
@@ -124,19 +126,29 @@ function live(key, cond, t, text, short, severity) {
   const sev = severity === undefined ? 0 : severity;
   if (st.win) {
     st.win[1] = t;
-    if (st.entry && sev >= st.entry.severity) {
-      st.entry.severity = sev;
-      st.entry.text = text;
-      st.entry.short = short;
-      state.uiDirty = true;
+    if (st.entry) {
+      // Якщо під час того ж повтору з жовтої зони зайшли в червону — підвищуємо до "err", але назад не знижуємо
+      const upgrade = lv === "err" && st.entry.level === "warn";
+      const sameOrHigher = lv === "err" || st.entry.level === "warn";
+      if (upgrade || (sameOrHigher && sev >= st.entry.severity)) {
+        st.entry.level = upgrade ? "err" : st.entry.level;
+        st.entry.severity = upgrade ? sev : Math.max(st.entry.severity, sev);
+        st.entry.text = text;
+        st.entry.short = short;
+        state.uiDirty = true;
+      }
     }
     return;
   }
   if (t - st.since >= FILTER.holdSec) {
-    const e = getEntry(key, rule.segs, state.reps.length + 1, text, short);
-    e.severity = Math.max(e.severity, sev);
-    e.text = text;
-    e.short = short;
+    const e = getEntry(key, rule.segs, state.reps.length + 1, text, short, lv);
+    const upgrade = lv === "err" && e.level === "warn";
+    if (upgrade || (e.level === lv && sev >= e.severity)) {
+      e.level = upgrade ? "err" : e.level;
+      e.severity = upgrade ? sev : Math.max(e.severity, sev);
+      e.text = text;
+      e.short = short;
+    }
     st.entry = e;
     st.win = addWindow(e, st.since, t);
   }
@@ -159,46 +171,63 @@ export function finalizeTopRule(rep, rules) {
 
   dropRepErrorByKey(rep.n, "notFullTop");
 
+  const wm = rule.warnMargin !== undefined ? rule.warnMargin : 0;
+  // Якщо на підйомі або на вході в TOP був розрив трекінгу (пройшла людина тощо) — не ставимо впевнену червону помилку
+  const gapSuffix = rep.hadGap ? " [розрив трекінгу]" : "";
+
   if (maxMain < thr) {
-    const label = ex === "squat" ? "Не встав угорі" :
-                  ex === "bench" ? "Не дотиснув угорі" :
-                  ex === "pulldown" ? "Неповне розгинання рук угорі" :
-                  "Не повністю випрямився вгорі";
+    const isWarn = rep.hadGap || (wm > 0 && maxMain >= thr - wm);
+    const label = isWarn
+      ? (ex === "squat" ? "Майже встав угорі" :
+         ex === "bench" ? "Майже дотиснув угорі" :
+         ex === "pulldown" ? "Майже повне розгинання вгорі" :
+         "Майже випрямився вгорі")
+      : (ex === "squat" ? "Не встав угорі" :
+         ex === "bench" ? "Не дотиснув угорі" :
+         ex === "pulldown" ? "Неповне розгинання рук угорі" :
+         "Не повністю випрямився вгорі");
     addEvent(
       "notFullTop",
       rep.tEnd - 0.4,
       rep.topPeakT + 0.2,
-      label + " (макс. " + fmtDegSmart(maxMain, thr) + ", ціль ≥ " + Math.round(thr) + "°)",
-      (ex === "squat" ? "Не встав " : "Недожим ") + fmtDegSmart(maxMain, thr),
-      rep.n
+      label + " (макс. " + fmtDegSmart(maxMain, thr) + ", ціль ≥ " + Math.round(thr) + "°)" + gapSuffix,
+      (isWarn ? "На грані " : (ex === "squat" ? "Не встав " : "Недожим ")) + fmtDegSmart(maxMain, thr),
+      rep.n,
+      isWarn ? "warn" : "err"
     );
     return;
   }
 
   // topMaxWeak рахує кут ліктя (weakElbow), тому порівнюємо його лише коли mainAngle === "elbow"
   if (ex === "pulldown" && rules.mainAngle === "elbow" && rep.topMaxWeak !== null && rep.topMaxWeak < thr) {
+    const isWarn = wm > 0 && rep.topMaxWeak >= thr - wm;
     const weakLabel = rep.topWeakSide === "left" ? "ліва" : "права";
     addEvent(
       "notFullTop",
       rep.tEnd - 0.4,
       rep.topPeakT + 0.2,
-      "Неповне розгинання вгорі (" + weakLabel + " " + fmtDegSmart(rep.topMaxWeak, thr) + ", ціль ≥ " + Math.round(thr) + "°)",
-      "Розгин (" + weakLabel[0] + " " + fmtDegSmart(rep.topMaxWeak, thr) + ")",
-      rep.n
+      (isWarn ? "Майже повне розгинання вгорі (" : "Неповне розгинання вгорі (") +
+        weakLabel + " " + fmtDegSmart(rep.topMaxWeak, thr) + ", ціль ≥ " + Math.round(thr) + "°)",
+      (isWarn ? "На грані (" : "Розгин (") + weakLabel[0] + " " + fmtDegSmart(rep.topMaxWeak, thr) + ")",
+      rep.n,
+      isWarn ? "warn" : "err"
     );
     return;
   }
 
   if (ex === "squat" && rep.topProfile === "side" && rule.minHipTopSide !== undefined && rep.topMaxHip !== null) {
     if (rep.topMaxHip < rule.minHipTopSide) {
+      const isWarn = wm > 0 && rep.topMaxHip >= rule.minHipTopSide - wm;
       addEvent(
         "notFullTop",
         rep.tEnd - 0.4,
         rep.topPeakT + 0.2,
-        "Не повністю встав угорі (стегно " + fmtDegSmart(rep.topMaxHip, rule.minHipTopSide) +
+        (isWarn ? "Майже встав угорі" : "Не повністю встав угорі") +
+          " (стегно " + fmtDegSmart(rep.topMaxHip, rule.minHipTopSide) +
           ", ціль ≥ " + rule.minHipTopSide + "°; коліно " + Math.round(maxMain) + "°)",
-        "Стегно " + fmtDegSmart(rep.topMaxHip, rule.minHipTopSide),
-        rep.n
+        (isWarn ? "На грані " : "Стегно ") + fmtDegSmart(rep.topMaxHip, rule.minHipTopSide),
+        rep.n,
+        isWarn ? "warn" : "err"
       );
     }
   }
@@ -239,6 +268,7 @@ function startDescent(t, a, f, snap, t0, topPeak) {
   M.repMaxLean = f.lean !== null ? f.lean : -Infinity;
   M.repLeanPeakT = t;
   M.repSamples = [{ t: t0, a: topPeak }, { t, a }];
+  M.repHadGap = false;
 }
 
 function onTurn(rules) {
@@ -306,7 +336,8 @@ export function finishRep(rules, enteredTop) {
     topPeakT: M.tAscMax,
     topEnteredAt: enteredTop ? tEnd : null,
     topProfile: cam.profile,
-    topFinalized: false
+    topFinalized: false,
+    hadGap: !!M.repHadGap
   };
 
   const mod = curRuleModule();
@@ -399,6 +430,12 @@ function stepMachine(t, a, f, snap, rules) {
       finishRep(rules, true);
       enterTop(t, a);
     } else if (M.ascMax - a >= rules.turnDelta) {
+      // Якщо відскок від дна менший за minRange (шум/коливання внизу, як 73°→95°→61°) — не ріжемо один повтор на два
+      if (M.ascMax - M.repMin < rules.minRange) {
+        dropRepErrorByKey(M.curRepNo, "shallow");
+        M.state = "DESCENT";
+        return;
+      }
       const peak = M.ascMax;
       const tPeak = M.tAscMax;
       finishRep(rules, false);
@@ -521,8 +558,27 @@ export function analyzeFrame(t, pose2D, pose3DRot, W, H, previewOnly) {
     }
   }
 
+  // Фільтр крупного плану / виходу з кадру: якщо обох стегон не видно, таз обрізаний знизу або тіло займає забагато кадру — не рахуємо фейковий «хвіст»
+  const lSh2 = pose2D[11], rSh2 = pose2D[12], lHip2 = pose2D[23], rHip2 = pose2D[24];
+  const shW2 = (lSh2 && rSh2) ? Math.hypot(lSh2.x - rSh2.x, lSh2.y - rSh2.y) : 0;
+  const torsoLen2 = (lSh2 && rSh2 && lHip2 && rHip2)
+    ? Math.hypot((lSh2.x + rSh2.x) * 0.5 - (lHip2.x + rHip2.x) * 0.5, (lSh2.y + rSh2.y) * 0.5 - (lHip2.y + rHip2.y) * 0.5)
+    : 0;
+  const hipVisLow = !lHip2 || !rHip2 || Math.max(lHip2.v, rHip2.v) < 0.50;
+  const hipsClipped = hipVisLow || (lHip2.y > H * 0.94 && rHip2.y > H * 0.94);
+  const tooClose = shW2 > W * 0.50 || torsoLen2 > H * 0.58;
+  if (tooClose || hipsClipped) {
+    view.selLow = true;
+    out.status = "low";
+    return out;
+  }
+
   if (!sd.ready) { out.status = "calib"; return out; }
   if (t <= state.analysisT + 0.0005) { out.replay = true; return out; }
+  if (state.analysisT >= 0 && t - state.analysisT > 0.25) {
+    if (state.M.state === "DESCENT" || state.M.state === "ASCENT") state.M.repHadGap = true;
+    if (state.M.activeTopRep && !state.M.activeTopRep.topFinalized) state.M.activeTopRep.hadGap = true;
+  }
   if (state.analysisT >= 0 && t - state.analysisT > FILTER.gapSec) softResetMachine();
   state.analysisT = t;
 
@@ -549,8 +605,13 @@ export function analyzeFrame(t, pose2D, pose3DRot, W, H, previewOnly) {
 
   // ====== ЗАПИС УСІХ МЕТРИК ДЛЯ ВКЛАДОК І ГРАФІКА (УНІВЕРСАЛЬНО ДЛЯ PULLDOWN / SQUAT) ======
   const baseObj = getCalibBase(use3D);
-  const leanVal = sf.backLean !== null ? sf.backLean : sf.lean;
-  const neckDev = sf.neck !== null ? 180 - sf.neck : null;
+  let leanVal = sf.backLean !== null ? sf.backLean : sf.lean;
+  // У присіданні на низькому коліні (< 100°) нахил тулуба < 6° — майже напевно збій точки плеча за млинцем
+  if (dom.exerciseSel.value === "squat" && sf.knee !== null && sf.knee < 100 && leanVal !== null && leanVal < 6) {
+    leanVal = null;
+  }
+  // На виді ззаду MediaPipe хаотично ліпить точки обличчя на потилицю — метрика шиї недостовірна
+  const neckDev = (prof === "back") ? null : (sf.neck !== null ? 180 - sf.neck : null);
   const curEarSh = snap ? snap.earShDistAvg : null;
   const refEarSh = (baseObj && baseObj.earShDistAvg !== null)
     ? baseObj.earShDistAvg
