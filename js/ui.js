@@ -37,15 +37,19 @@ export const ERR_TO_METRIC = {
   elbowFlare: "flare"
 };
 
-// Чи є в момент t помилка, що належить саме цій вкладці (для розфарбування графіка)
-function isBadForMetric(t, metricId) {
+// Статус у момент t для конкретної вкладки: "err" | "warn" | "ok"
+function metricStatusAt(t, metricId) {
+  let hasWarn = false;
   for (const e of state.errors) {
-    if (ERR_TO_METRIC[e.key] !== metricId) continue;
+    if (metricId && ERR_TO_METRIC[e.key] !== metricId) continue;
     for (const w of e.wins) {
-      if (t >= w[0] - 0.05 && t <= w[1] + 0.15) return true;
+      if (t >= w[0] - 0.05 && t <= w[1] + 0.15) {
+        if (e.level !== "warn") return "err";
+        hasWarn = true;
+      }
     }
   }
-  return false;
+  return hasWarn ? "warn" : "ok";
 }
 
 // ====== СТАТУСИ, ПОМИЛКИ, ПІДПИСИ ======
@@ -431,13 +435,14 @@ export function drawGraph() {
       }
       continue;
     }
-    // На графіку вкладки червоніють лише помилки, що належать цій вкладці
-    const bad = isPd ? isBadForMetric(S[i].t, mCfg.id) : isBadAt(S[i].t);
-    const col = bad ? "#ff5252" : "#66bb6a";
+    // На графіку розрізняємо реальну помилку (червоний), «на грані» (яскраво-жовтий) і норму (зелений)
+    const st = metricStatusAt(S[i].t, isPd ? mCfg.id : null);
+    const col = st === "err" ? "#ff5252" : (st === "warn" ? "#ffd54f" : "#66bb6a");
     if (col !== prevColor) {
       if (prevColor) g.stroke();
       g.beginPath();
       g.strokeStyle = col;
+      g.lineWidth = st === "warn" ? 3.2 : (st === "err" ? 2.5 : 2);
       g.moveTo(X(S[i - 1].t), Y(v0));
       prevColor = col;
     }
@@ -465,14 +470,20 @@ export function graphSeek(e) {
 
 export function updateErrBox() {
   const act = activeErrors(dom.video.currentTime || 0);
-  const key = act.map((e) => e.key + e.rep + e.text).join("|");
+  const key = act.map((e) => e.key + e.rep + e.level + e.text).join("|");
   if (key === state.lastErrKey) return;
   state.lastErrKey = key;
   if (act.length > 0) {
-    dom.errBoxEl.classList.add("active");
-    dom.errBoxEl.innerHTML = act.map((e) => '<div class="errline">⚠ ' + escHtml(e.text) + "</div>").join("");
+    const hasErr = act.some((e) => e.level !== "warn");
+    dom.errBoxEl.classList.toggle("active", hasErr);
+    dom.errBoxEl.classList.toggle("is-warn", !hasErr);
+    dom.errBoxEl.innerHTML = act.map((e) =>
+      e.level === "warn"
+        ? '<div class="errline is-warn">~ ' + escHtml(e.text) + "</div>"
+        : '<div class="errline">⚠ ' + escHtml(e.text) + "</div>"
+    ).join("");
   } else {
-    dom.errBoxEl.classList.remove("active");
+    dom.errBoxEl.classList.remove("active", "is-warn");
     dom.errBoxEl.innerHTML = '<span class="dim">Помилок зараз немає</span>';
   }
 }
@@ -509,9 +520,10 @@ function renderReviewBox(n) {
     return;
   }
 
-  // Рахуємо кількість унікальних повторів, у яких сталася кожна помилка
+  // Рахуємо кількість унікальних повторів лише для реальних помилок (без жовтої зони "warn")
   const byKey = new Map();
   for (const e of state.errors) {
+    if (e.level === "warn") continue;
     if (e.rep < 1 || e.rep > n) continue;
     let set = byKey.get(e.key);
     if (!set) { set = new Set(); byKey.set(e.key, set); }
@@ -558,15 +570,18 @@ export function renderTables() {
     avgUp = (su / n).toFixed(1) + " с";
   }
   const downLabel = dom.exerciseSel.value === "pulldown" ? "тяга" : "вниз";
+  const errCount = state.errors.filter((e) => e.level !== "warn").length;
+  const warnCount = state.errors.length - errCount;
   dom.summaryEl.innerHTML = "Повторів: <b>" + n + "</b> · Темп: " + downLabel + " <b>" + avgDown +
-    "</b> / вгору <b>" + avgUp + "</b> · Зауважень: <b>" + state.errors.length + "</b>";
+    "</b> / вгору <b>" + avgUp + "</b> · Зауважень: <b>" + errCount + "</b>" +
+    (warnCount > 0 ? ' · <span class="warn">На грані: <b>' + warnCount + "</b></span>" : "");
 
   renderReviewBox(n);
 
   dom.repsBody.innerHTML = state.reps.map((r) => {
     const errs = state.errors.filter((e) => e.rep === r.n);
     const st = errs.length > 0
-      ? '<span class="bad">' + errs.map((e) => escHtml(e.short)).join(", ") + "</span>"
+      ? errs.map((e) => '<span class="' + (e.level === "warn" ? "warn" : "bad") + '">' + escHtml(e.short) + "</span>").join(", ")
       : '<span class="ok">ОК</span>';
     return '<tr class="click" data-t="' + r.tStart.toFixed(2) + '"><td>' + r.n + "</td><td>" +
       r.down.toFixed(1) + "</td><td>" + r.pause.toFixed(1) + "</td><td>" + r.up.toFixed(1) + "</td><td>" +
@@ -623,7 +638,8 @@ export function renderTables() {
         // Перемотка йде на середину вікна помилки, там видно її найкраще
         const tMid = (e.wins[0][0] + e.wins[0][1]) / 2;
         const sel = (state.focusErrKey === e.key && state.focusErrRep === e.rep) ? " is-selected" : "";
-        return '<div class="logrow' + sel + '" data-t="' + tMid.toFixed(2) + '" data-key="' + e.key + '" data-rep="' + e.rep + '">' +
+        const warnCls = e.level === "warn" ? " is-warn" : "";
+        return '<div class="logrow' + sel + warnCls + '" data-t="' + tMid.toFixed(2) + '" data-key="' + e.key + '" data-rep="' + e.rep + '">' +
           fmtTime(t0) + " • " + escHtml(e.text) + "</div>";
       }).join("");
       return '<div class="loggroup"><div class="loggroup-head">Повтор ' + repNo + " (" + items.length + ")</div>" + rows + "</div>";

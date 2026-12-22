@@ -12,7 +12,7 @@
       <header class="topbar">
         <div class="title-row">
           <h1>Аналізатор техніки вправ</h1>
-          <span class="badge">v0.06</span>
+          <span class="badge">v0.07</span>
         </div>
 
         <div class="controls-row">
@@ -195,10 +195,8 @@
         </div>
         <div id="reviewBox" class="review-box" hidden></div>
         <canvas id="waveCanvas"></canvas>
-        <div class="card reps-card">
-          <div class="small dim" style="margin-bottom: 4px">
-            Повтори (клік — перемотати)
-          </div>
+        <details class="card reps-card reps-details">
+          <summary class="small dim">Деталі по повторах (таблиця, клік — перемотати)</summary>
           <div class="reps-scroll">
             <table>
               <thead>
@@ -214,7 +212,7 @@
               <tbody id="repsBody"></tbody>
             </table>
           </div>
-        </div>
+        </details>
       </section>
 
       <div class="dim small note">

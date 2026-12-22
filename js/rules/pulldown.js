@@ -16,7 +16,7 @@ export const pulldownRule = {
     phases: { top: "Вгорі", down: "Тяга вниз", bottom: "Пауза внизу", up: "Повернення вгору" },
     rules: {
       notFullTop:  { minTopAngle: 120, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
-      shallow:     { maxTurnAngle: 68, wristAboveNoseTorsoFrac: 0.05, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
+      shallow:     { maxTurnAngle: 68, warnMargin: 5, wristAboveNoseTorsoFrac: 0.05, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
       bicepsCurl:  { minElbowDeg: 80, activeBelowShoulder: 100, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
       fastDown:    { maxSec: 0.5, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
       noPause:     { minSec: 0.3, segs: [["elbow", "shoulder"], ["shoulder", "hip"]] },
@@ -108,10 +108,18 @@ export const pulldownRule = {
   onTurn({ M, rules, addEvent }) {
     const sh = rules.rules.shallow;
     const thr = sh.maxTurnAngle;
-    if (M.repMin > thr) {
+    const margin = sh.warnMargin !== undefined ? sh.warnMargin : 5;
+    if (M.repMin > thr + margin) {
       addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3,
         "Не привів лікті до корпусу (мін. " + fmtDegSmart(M.repMin, thr) + ", ціль ≤ " + thr + "°)",
         "Недотяг " + fmtDegSmart(M.repMin, thr));
+    } else if (M.repMin > thr) {
+      // Жовта зона «на грані» (+5° допуску): показуємо підказку, але не псуємо статистику
+      addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3,
+        "Майже дотягнув лікті до корпусу (мін. " + fmtDegSmart(M.repMin, thr) + ", ціль ≤ " + thr + "°)",
+        "На грані " + fmtDegSmart(M.repMin, thr),
+        undefined,
+        "warn");
     }
   },
 

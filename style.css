@@ -44,6 +44,10 @@ body {
     color: #ff6b6b;
 }
 
+.warn {
+    color: #ffb74d;
+}
+
 .note {
     margin-top: 2px;
 }
@@ -236,9 +240,18 @@ video {
     background: #261416;
 }
 
+.errbox.is-warn {
+    border-color: #ffa726;
+    background: #261e12;
+}
+
 .errline {
     color: #ff8a80;
     padding: 2px 0;
+}
+
+.errline.is-warn {
+    color: #ffcc80;
 }
 
 /* ====== ЧІПИ ПЕРЕМИКАЧІВ ФОКУСУ ТА ФІЛЬТРІВ ====== */
@@ -383,6 +396,24 @@ video {
 .logrow.is-selected {
     background: #3b1d20;
     border-left: 2px solid #ff5252;
+}
+
+.logrow.is-warn {
+    color: #ffd54f;
+}
+
+.logrow.is-warn.is-selected {
+    background: #352b16;
+    border-left: 2px solid #ffd54f;
+}
+
+.reps-details summary {
+    cursor: pointer;
+    user-select: none;
+}
+
+.reps-details .reps-scroll {
+    margin-top: 8px;
 }
 
 .loggroup {

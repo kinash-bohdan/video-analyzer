@@ -88,10 +88,10 @@ function dropRepErrorByKey(n, key) {
   }
 }
 
-function getEntry(key, segs, rep, text, short) {
+function getEntry(key, segs, rep, text, short, level) {
   let e = state.errors.find((x) => x.key === key && x.rep === rep);
   if (!e) {
-    e = { key, rep, text, short, segs, wins: [], severity: -Infinity };
+    e = { key, rep, text, short, segs, wins: [], severity: -Infinity, level: level || "err" };
     state.errors.push(e);
   }
   return e;
@@ -105,12 +105,13 @@ function addWindow(e, t0, t1) {
   return w;
 }
 
-function addEvent(key, t0, t1, text, short, repNo) {
+function addEvent(key, t0, t1, text, short, repNo, level) {
   const rule = curRules().rules[key];
   const rNo = repNo !== undefined ? repNo : state.M.curRepNo;
-  const e = getEntry(key, rule.segs, rNo, text, short);
+  const e = getEntry(key, rule.segs, rNo, text, short, level);
   e.text = text;
   e.short = short;
+  e.level = level || "err";
   addWindow(e, t0, t1);
 }
 
