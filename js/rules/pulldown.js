@@ -28,6 +28,44 @@ export const pulldownRule = {
       armAsym:     { maxDiffDeg: 14, maxWristHeightFrac: 0.14, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] },
       shrug:       { maxDropFrac: 0.28, activeBelowShoulder: 120, segs: [["ear", "shoulder"]] },
       elbowFlare:  { maxTiltDeg: 32, activeBelowShoulder: 128, segs: [["shoulder", "elbow"], ["elbow", "wrist"]] }
+    },
+    metrics: [
+      { id: "shoulder", label: "Плече",      title: "Плече до корпусу (широчайші)", unit: "°", yMin: 40, yMax: 185, top: 120, bot: 68,
+        desc: "Кут між ліктем, плечем і тазом. Показує, чи тягнеш спиною (внизу ≤ 68°, вгорі ≥ 120°)." },
+      { id: "elbow",    label: "Біцепс",     title: "Кут у лікті (біцепс)",         unit: "°", yMin: 40, yMax: 185, top: 150, bot: 80,
+        desc: "Кут плече–лікоть–зап'ястя. Занадто гострий — тягнеш біцепсом (ціль ≥ 80°)." },
+      { id: "lean",     label: "Спина",      title: "Завал корпусу назад",          unit: "°", yMin: 0,  yMax: 55,  top: 30,  bot: 0,
+        desc: "Нахил лінії плече–таз назад від вертикалі (ціль ≤ 30°)." },
+      { id: "neck",     label: "Шия",        title: "Шия: відхилення вперед",       unit: "°", yMin: 0,  yMax: 60,  top: 38,  bot: 0,
+        desc: "Відхилення лінії вухо–плече від корпусу. Може завищуватися з діагонального ракурсу (ціль ≤ 38°)." },
+      { id: "shrug",    label: "Трапеція",   title: "Плечі до вух",                 unit: "%", yMin: 0,  yMax: 60,  top: 28,  bot: 0,
+        desc: "Скорочення відстані вухо–плече під час тяги (ціль ≤ 28%)." },
+      { id: "flare",    label: "Лікті вбік", title: "Відхил передпліч убік",        unit: "°", yMin: 0,  yMax: 60,  top: 32,  bot: 0,
+        desc: "Відхил передпліччя (лікоть–зап'ястя) від вертикалі вбік (ціль ≤ 32°)." }
+    ],
+    errToMetric: {
+      notFullTop: "shoulder", shallow: "shoulder", fastDown: "shoulder", noPause: "shoulder", fastUp: "shoulder",
+      bicepsCurl: "elbow", armAsym: "elbow", leanBack: "lean", swing: "lean",
+      headForward: "neck", shrug: "shrug", elbowFlare: "flare"
+    },
+    filterLabels: {
+      shallow: "Недотяг", notFullTop: "Верх", bicepsCurl: "Біцепс", armAsym: "Асиметрія",
+      leanBack: "Спина", swing: "Спина", headForward: "Шия", shrug: "Трапеція",
+      elbowFlare: "Лікті", fastUp: "Темп", fastDown: "Темп", noPause: "Пауза"
+    },
+    reviewTips: {
+      shallow:     "Дотягуй лікті ближче до корпусу — бракує амплітуди внизу.",
+      notFullTop:  "Повністю випрямляй руки у верхній точці.",
+      bicepsCurl:  "Менше згинай лікоть — тягни насамперед спиною, а не біцепсом.",
+      fastDown:    "Тягни трохи плавніше, без різкого зриву вниз.",
+      noPause:     "Роби коротку паузу в нижній точці.",
+      fastUp:      "Повертай руки вгору повільніше й під контролем.",
+      leanBack:    "Зменш завал корпусу назад.",
+      swing:       "Фіксуй корпус — менше розгойдування.",
+      headForward: "Тримай шию нейтрально, не висувай голову вперед (перевір також ракурс камери).",
+      armAsym:     "Вирівняй обидві руки — зараз різна висота або кут.",
+      shrug:       "Опускай плечі вниз, не задирай їх до вух.",
+      elbowFlare:  "Тримай передпліччя ближче до вертикалі."
     }
   },
 

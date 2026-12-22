@@ -1,4 +1,4 @@
-import { fmtDegSmart } from "../state.js";
+import { cam, fmtDegSmart } from "../state.js";
 
 export const squatRule = {
   config: {
@@ -16,13 +16,45 @@ export const squatRule = {
     phases: { top: "Вгорі", down: "Опускання", bottom: "Внизу", up: "Підйом" },
     rules: {
       fastDown:     { maxSec: 1.0, segs: [["hip", "knee"], ["knee", "ankle"]] },
-      shallow:      { maxTurnAngle: 105, maxTurnAngleFront: 112, hipAboveKneeMax: 0.10, segs: [["hip", "knee"], ["knee", "ankle"]] },
+      // На 3D front/back MediaPipe занижує кут коліна приблизно на ~20–25° (як і в getEffectiveTop)
+      shallow:      { maxTurnAngle: 105, maxTurnAngleFront: 112, maxTurnAngleFront3D: 85, warnMargin: 6, hipAboveKneeMax: 0.10, segs: [["hip", "knee"], ["knee", "ankle"]] },
       notFullTop:   { minTopAngle: 162, minHipTopSide: 160, segs: [["hip", "knee"], ["knee", "ankle"]] },
       lean:         { hipVsShoulderSpeed: 0.6, maxLeanDeg: 60, segs: [["shoulder", "hip"]] },
       valgus:       { minKneeToAnkleRatio: 0.78, activeBelowKnee: 145, segs: [["hip", "knee"], ["knee", "ankle"]] },
-      pelvisShift:  { maxHeightFrac: 0.06, maxShiftFrac: 0.06, segs: [["hip", "knee"]] },
-      shoulderTilt: { maxHeightFrac: 0.06, segs: [["shoulder", "hip"]] },
-      legAsym:      { maxDiffDeg: 12, segs: [["hip", "knee"], ["knee", "ankle"]] }
+      // Без калібрування («Мій верх») камера під кутом дає перспективу 10–18% на плечах і тазі
+      pelvisShift:  { maxHeightFrac: 0.10, maxShiftFrac: 0.12, maxShiftFracUncalib: 0.18, warnMargin: 0.04, segs: [["hip", "knee"]] },
+      shoulderTilt: { maxHeightFrac: 0.14, maxHeightFracUncalib: 0.22, warnMargin: 0.04, segs: [["shoulder", "hip"]] },
+      legAsym:      { maxDiffDeg: 14, segs: [["hip", "knee"], ["knee", "ankle"]] }
+    },
+    metrics: [
+      { id: "knee",   label: "Коліно",   title: "Глибина присяду (кут у коліні)", unit: "°", yMin: 55, yMax: 185, top: 162, bot: 105,
+        desc: "Кут стегно–коліно–гомілка. Показує глибину присіду (ціль внизу ≤ 105°, вгорі ≥ 162°)." },
+      { id: "hip",    label: "Таз",      title: "Розгинання в тазі",              unit: "°", yMin: 55, yMax: 185, top: 160, bot: 90,
+        desc: "Кут плече–таз–коліно. Вгорі таз має повністю розгинатися (ціль ≥ 160° збоку)." },
+      { id: "lean",   label: "Корпус",   title: "Нахил корпусу вперед",           unit: "°", yMin: 0,  yMax: 75,  top: 60,  bot: 0,
+        desc: "Нахил лінії плече–таз від вертикалі. Великий нахил перевантажує поперек (ціль ≤ 60°)." },
+      { id: "valgus", label: "Коліна %", title: "Положення колін до стоп",        unit: "%", yMin: 50, yMax: 130, top: 100, bot: 78,
+        desc: "Ширина між колінами відносно стоп (спереду/ззаду). Не зводь усередину (ціль ≥ 78%)." },
+      { id: "tilt",   label: "Плечі %",  title: "Рівність плечей / грифа",        unit: "%", yMin: 0,  yMax: 28,  top: 14,  bot: 0,
+        desc: "Перекіс лінії плечей відносно ширини плечей. Під кутом без калібрування дає запас (ціль ≤ 14–22%)." }
+    ],
+    errToMetric: {
+      shallow: "knee", notFullTop: "knee", fastDown: "knee", legAsym: "knee",
+      lean: "lean", valgus: "valgus", pelvisShift: "tilt", shoulderTilt: "tilt"
+    },
+    filterLabels: {
+      shallow: "Глибина", notFullTop: "Верх", fastDown: "Темп", lean: "Корпус",
+      valgus: "Коліна", pelvisShift: "Таз", shoulderTilt: "Плечі", legAsym: "Асиметрія"
+    },
+    reviewTips: {
+      shallow:      "Присідай трохи глибше — не доходиш до цільової глибини.",
+      notFullTop:   "Повністю випрямляй коліна й таз у верхній точці.",
+      fastDown:     "Опускайся трохи повільніше й під контролем.",
+      lean:         "Тримай груди вище на підйомі, щоб таз не випереджав плечі.",
+      valgus:       "Розводь коліна назовні — не давай їм завалюватися всередину.",
+      pelvisShift:  "Тримай таз рівно по центру, без зсуву вбік.",
+      shoulderTilt: "Контролюй рівність плечей / грифа.",
+      legAsym:      "Розподіляй вагу рівномірно на обидві ноги."
     }
   },
 
@@ -64,17 +96,19 @@ export const squatRule = {
 
     const dHipY = snap.hipDeltaY !== null ? Math.abs(snap.hipDeltaY - baseHipY) : 0;
     const dHipX = snap.hipShiftX !== null ? Math.abs(snap.hipShiftX - baseHipX) : 0;
-    const pelvisBad = inRep && (dHipY > R.pelvisShift.maxHeightFrac || dHipX > R.pelvisShift.maxShiftFrac);
+    const hipShiftThr = base ? R.pelvisShift.maxShiftFrac : (R.pelvisShift.maxShiftFracUncalib || R.pelvisShift.maxShiftFrac);
+    const pelvisBad = inRep && (dHipY > R.pelvisShift.maxHeightFrac || dHipX > hipShiftThr);
     const pelvisTxt = dHipX >= dHipY
-      ? "Перекіс таза / зміщення вбік (зсув " + (dHipX * 100).toFixed(1) + "%, ціль ≤ " + (R.pelvisShift.maxShiftFrac * 100).toFixed(0) + "%)"
-      : "Перекіс таза / зміщення вбік (перекіс " + (dHipY * 100).toFixed(1) + "%, ціль ≤ " + (R.pelvisShift.maxHeightFrac * 100).toFixed(0) + "%)";
+      ? "Перекіс таза / зміщення вбік (зсув " + (dHipX * 100).toFixed(1) + "%, ціль ≤ " + Math.round(hipShiftThr * 100) + "%)"
+      : "Перекіс таза / зміщення вбік (перекіс " + (dHipY * 100).toFixed(1) + "%, ціль ≤ " + Math.round(R.pelvisShift.maxHeightFrac * 100) + "%)";
     live("pelvisShift", pelvisBad, t, pelvisTxt,
       "Таз " + (Math.max(dHipX, dHipY) * 100).toFixed(0) + "%", Math.max(dHipX, dHipY));
 
     const dShY = Math.abs(snap.shDeltaY - baseSh);
-    live("shoulderTilt", inRep && dShY > R.shoulderTilt.maxHeightFrac, t,
+    const shThr = base ? R.shoulderTilt.maxHeightFrac : (R.shoulderTilt.maxHeightFracUncalib || R.shoulderTilt.maxHeightFrac);
+    live("shoulderTilt", inRep && dShY > shThr, t,
       "Перекіс плечей / грифа (" + (dShY * 100).toFixed(1) + "% ширини плечей, ціль ≤ " +
-        (R.shoulderTilt.maxHeightFrac * 100).toFixed(0) + "%)",
+        Math.round(shThr * 100) + "%)",
       "Плечі " + (dShY * 100).toFixed(0) + "%", dShY);
 
     const legDiff = f.kneeDiff;
@@ -86,18 +120,27 @@ export const squatRule = {
 
   onTurn({ M, rules, isFrontBack, addEvent }) {
     const sh = rules.rules.shallow;
+    const margin = sh.warnMargin !== undefined ? sh.warnMargin : 6;
     if (isFrontBack) {
-      const thr = sh.maxTurnAngleFront;
-      if (M.repMin > thr) {
+      // На 3D front/back кут коліна занижується (~20–25°), тому беремо окремий поріг
+      const thr = (cam.coordUsed === "3d" && sh.maxTurnAngleFront3D !== undefined)
+        ? sh.maxTurnAngleFront3D
+        : sh.maxTurnAngleFront;
+      if (M.repMin > thr + margin) {
         addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3,
           "Недосід (мін. " + fmtDegSmart(M.repMin, thr) + ", ціль ≤ " + thr + "°, орієнтовно з цього ракурсу)",
           "Недосід " + fmtDegSmart(M.repMin, thr) + "*");
+      } else if (M.repMin > thr) {
+        addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3,
+          "Майже досів (мін. " + fmtDegSmart(M.repMin, thr) + ", ціль ≤ " + thr + "°)",
+          "На грані " + fmtDegSmart(M.repMin, thr), undefined, "warn");
       }
       return;
     }
 
     const thr = sh.maxTurnAngle;
-    const badAng = M.repMin > thr;
+    const badAng = M.repMin > thr + margin;
+    const warnAng = M.repMin > thr && !badAng;
     const depth = M.minFeat ? M.minFeat.depth : null;
     const badDepth = depth !== null && depth < -sh.hipAboveKneeMax;
     if (badAng || badDepth) {
@@ -107,6 +150,10 @@ export const squatRule = {
           Math.round(sh.hipAboveKneeMax * 100) + "%; мін. " + Math.round(M.repMin) + "°)";
       addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3, msg,
         "Недосід " + fmtDegSmart(M.repMin, thr));
+    } else if (warnAng) {
+      addEvent("shallow", M.tMin - 0.3, M.tMin + 0.3,
+        "Майже досів (мін. " + fmtDegSmart(M.repMin, thr) + ", ціль ≤ " + thr + "°)",
+        "На грані " + fmtDegSmart(M.repMin, thr), undefined, "warn");
     }
   }
 };

@@ -5,43 +5,27 @@ import { jointsOf, roiHandlesOf } from "./geometry.js";
 import { activeErrors, isBadAt, sampleAt } from "./analyzer.js";
 import { updateCameraUi } from "./camera.js";
 
-// ====== КОНФІГ МЕТРИК ТА МАПА ПОМИЛКА → ВКЛАДКА (PULLDOWN) ======
-// Пороги (top/bot) синхронізовані з js/rules/pulldown.js
-export const PULLDOWN_METRICS = [
-  { id: "shoulder", label: "Плече",      title: "Плече до корпусу (широчайші)", unit: "°", yMin: 40, yMax: 185, top: 120, bot: 68,
-    desc: "Кут між ліктем, плечем і тазом. Показує, чи тягнеш спиною (внизу ≤ 68°, вгорі ≥ 120°)." },
-  { id: "elbow",    label: "Біцепс",     title: "Кут у лікті (біцепс)",         unit: "°", yMin: 40, yMax: 185, top: 150, bot: 80,
-    desc: "Кут плече–лікоть–зап'ястя. Занадто гострий — тягнеш біцепсом (ціль ≥ 80°)." },
-  { id: "lean",     label: "Спина",      title: "Завал корпусу назад",          unit: "°", yMin: 0,  yMax: 55,  top: 30,  bot: 0,
-    desc: "Нахил лінії плече–таз назад від вертикалі (ціль ≤ 30°)." },
-  { id: "neck",     label: "Шия",        title: "Шия: відхилення вперед",       unit: "°", yMin: 0,  yMax: 60,  top: 38,  bot: 0,
-    desc: "Відхилення лінії вухо–плече від корпусу. Може завищуватися з діагонального ракурсу (ціль ≤ 38°)." },
-  { id: "shrug",    label: "Трапеція",   title: "Плечі до вух",                 unit: "%", yMin: 0,  yMax: 60,  top: 28,  bot: 0,
-    desc: "Скорочення відстані вухо–плече під час тяги (ціль ≤ 28%)." },
-  { id: "flare",    label: "Лікті вбік", title: "Відхил передпліч убік",        unit: "°", yMin: 0,  yMax: 60,  top: 32,  bot: 0,
-    desc: "Відхил передпліччя (лікоть–зап'ястя) від вертикалі вбік (ціль ≤ 32°)." }
-];
+// ====== УНІВЕРСАЛЬНИЙ ДОСТУП ДО МЕТРИК ПОТОЧНОЇ ВПРАВИ ======
+export function curMetrics() {
+  const m = curRules().metrics;
+  return Array.isArray(m) && m.length > 0 ? m : null;
+}
 
-export const ERR_TO_METRIC = {
-  notFullTop: "shoulder",
-  shallow: "shoulder",
-  fastDown: "shoulder",
-  noPause: "shoulder",
-  fastUp: "shoulder",
-  bicepsCurl: "elbow",
-  armAsym: "elbow",
-  leanBack: "lean",
-  swing: "lean",
-  headForward: "neck",
-  shrug: "shrug",
-  elbowFlare: "flare"
-};
+export function curErrToMetric() {
+  return curRules().errToMetric || {};
+}
+
+// Для зворотної сумісності експортуємо функцію, що шукає вкладку за ключем помилки
+export function metricForErr(key) {
+  return curErrToMetric()[key] || null;
+}
 
 // Статус у момент t для конкретної вкладки: "err" | "warn" | "ok"
 function metricStatusAt(t, metricId) {
+  const map = curErrToMetric();
   let hasWarn = false;
   for (const e of state.errors) {
-    if (metricId && ERR_TO_METRIC[e.key] !== metricId) continue;
+    if (metricId && map[e.key] !== metricId) continue;
     for (const w of e.wins) {
       if (t >= w[0] - 0.05 && t <= w[1] + 0.15) {
         if (e.level !== "warn") return "err";
@@ -97,31 +81,34 @@ export function updateLabels() {
 let lastChipsHtml = "";
 
 export function renderMetricChips() {
-  const isPd = dom.exerciseSel.value === "pulldown";
-  dom.metricChipsEl.hidden = !isPd;
-  dom.metricDescEl.hidden = !isPd;
-  if (!isPd) return;
+  const metrics = curMetrics();
+  dom.metricChipsEl.hidden = !metrics;
+  dom.metricDescEl.hidden = !metrics;
+  if (!metrics) return;
 
   const t = dom.video.currentTime || 0;
   // На паузі беремо значення з історії для цього моменту (після перемотки), під час програвання — з останнього кадру
   const snap = (dom.video.paused ? sampleAt(t) : null) || state.lastFeatSnap || {};
   const act = activeErrors(t);
-  const badMetrics = new Set(act.map((e) => ERR_TO_METRIC[e.key]).filter(Boolean));
+  const errMap = curErrToMetric();
+  const badMetrics = new Set(act.filter((e) => e.level !== "warn").map((e) => errMap[e.key]).filter(Boolean));
+  const warnMetrics = new Set(act.filter((e) => e.level === "warn").map((e) => errMap[e.key]).filter(Boolean));
   const fmt = (m) => {
     const v = snap[m.id];
     return (v !== null && v !== undefined && isFinite(v)) ? Math.round(v) + m.unit : "—";
   };
 
   // Велике число, назва й коротке пояснення ведуться активною вкладкою
-  const fm = PULLDOWN_METRICS.find((m) => m.id === state.focusMetric) || PULLDOWN_METRICS[0];
+  const fm = metrics.find((m) => m.id === state.focusMetric) || metrics[0];
   dom.angleNameEl.textContent = fm.title;
   dom.angleEl.textContent = fmt(fm);
   if (dom.metricDescEl.textContent !== fm.desc) dom.metricDescEl.textContent = fm.desc;
 
-  const html = PULLDOWN_METRICS.map((m) => {
+  const html = metrics.map((m) => {
     const cls = ["chip"];
     if (state.focusMetric === m.id) cls.push("is-active");
     if (badMetrics.has(m.id)) cls.push("is-bad");
+    else if (warnMetrics.has(m.id)) cls.push("is-warn");
     else if (snap[m.id] !== null && snap[m.id] !== undefined) cls.push("is-ok");
     return '<button type="button" class="' + cls.join(" ") + '" data-metric="' + m.id + '">' +
       m.label + " " + fmt(m) + "</button>";
@@ -371,9 +358,9 @@ export function drawGraph() {
   }
 
   const rules = curRules();
-  const isPd = dom.exerciseSel.value === "pulldown";
-  const mCfg = isPd
-    ? (PULLDOWN_METRICS.find((m) => m.id === state.focusMetric) || PULLDOWN_METRICS[0])
+  const metrics = curMetrics();
+  const mCfg = metrics
+    ? (metrics.find((m) => m.id === state.focusMetric) || metrics[0])
     : { id: "a", yMin: GRAPH_CFG.yMin, yMax: GRAPH_CFG.yMax, top: getEffectiveTop(rules).enter, bot: rules.graphBottom, unit: "°" };
 
   const { pad } = GRAPH_CFG;
@@ -383,7 +370,7 @@ export function drawGraph() {
   const plotH = cssH - pad.t - pad.b;
   const X = (t) => pad.l + (t / dur) * plotW;
   const Y = (v) => pad.t + (1 - (clamp(v, yMin, yMax) - yMin) / (yMax - yMin)) * plotH;
-  const valOf = (s) => (!isPd || mCfg.id === "a") ? s.a : (s[mCfg.id] !== null && s[mCfg.id] !== undefined ? s[mCfg.id] : null);
+  const valOf = (s) => (!metrics || mCfg.id === "a") ? s.a : (s[mCfg.id] !== null && s[mCfg.id] !== undefined ? s[mCfg.id] : null);
 
   g.font = "10px system-ui";
   g.fillStyle = "#7a8596";
@@ -433,7 +420,7 @@ export function drawGraph() {
       continue;
     }
     // На графіку розрізняємо реальну помилку (червоний), «на грані» (яскраво-жовтий) і норму (зелений)
-    const st = metricStatusAt(S[i].t, isPd ? mCfg.id : null);
+    const st = metricStatusAt(S[i].t, metrics ? mCfg.id : null);
     const col = st === "err" ? "#ff5252" : (st === "warn" ? "#ffd54f" : "#66bb6a");
     if (col !== prevColor) {
       if (prevColor) g.stroke();
@@ -529,6 +516,7 @@ function renderReviewBox(n) {
     set.add(e.rep);
   }
 
+  const tips = curRules().reviewTips || REVIEW_TIPS;
   const hits = [];
   for (const [key, repsSet] of byKey.entries()) {
     if (repsSet.size > n * 0.5) {
@@ -536,7 +524,7 @@ function renderReviewBox(n) {
         key,
         count: repsSet.size,
         pct: Math.round((repsSet.size / n) * 100),
-        tip: REVIEW_TIPS[key] || ("Повторювана помилка: " + key)
+        tip: tips[key] || ("Повторювана помилка: " + key)
       });
     }
   }
@@ -577,30 +565,16 @@ export function renderTables() {
 
   renderReviewBox(n);
 
-  const isPd = dom.exerciseSel.value === "pulldown";
-  dom.logFiltersEl.hidden = !isPd || state.errors.length === 0;
-  if (isPd && state.errors.length > 0) {
+  const filterLabels = curRules().filterLabels || null;
+  const showFilters = !!filterLabels && state.errors.length > 0;
+  dom.logFiltersEl.hidden = !showFilters;
+  if (showFilters) {
     const counts = { all: state.errors.length };
     for (const e of state.errors) counts[e.key] = (counts[e.key] || 0) + 1;
-    const LABELS = {
-      all: "Усі",
-      shallow: "Недотяг",
-      notFullTop: "Верх",
-      bicepsCurl: "Біцепс",
-      armAsym: "Асиметрія",
-      leanBack: "Спина",
-      swing: "Спина",
-      headForward: "Шия",
-      shrug: "Трапеція",
-      elbowFlare: "Лікті",
-      fastUp: "Темп",
-      fastDown: "Темп",
-      noPause: "Пауза"
-    };
     const keys = ["all", ...Object.keys(counts).filter((k) => k !== "all")];
     dom.logFiltersEl.innerHTML = keys.map((k) =>
       '<button type="button" class="chip' + (state.logFilter === k ? " is-active" : "") +
-      '" data-filter="' + k + '">' + (LABELS[k] || k) + " (" + counts[k] + ")</button>"
+      '" data-filter="' + k + '">' + (k === "all" ? "Усі" : (filterLabels[k] || k)) + " (" + counts[k] + ")</button>"
     ).join("");
   }
 

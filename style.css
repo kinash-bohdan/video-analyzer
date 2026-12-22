@@ -334,6 +334,11 @@ video {
     color: #ff8a80;
 }
 
+.chip.is-warn {
+    border-color: #ffd54f;
+    color: #ffd54f;
+}
+
 .chip.is-ok {
     border-color: #2e7d32;
     color: #81c784;

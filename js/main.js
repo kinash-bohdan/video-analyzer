@@ -17,7 +17,7 @@ import {
   clearCalibration
 } from "./analyzer.js";
 import {
-  ERR_TO_METRIC,
+  metricForErr,
   renderMetricChips,
   setStatus,
   setTargetInfo,
@@ -98,13 +98,13 @@ function processFrame(previewOnly) {
   const t = dom.video.currentTime;
   const res = analyzeFrame(t, pose2D, pose3DRot, W, H, previewOnly);
 
-  // Для вертикальної тяги велике число та назву веде активна вкладка (renderMetricChips у ui.js)
-  const isPd = dom.exerciseSel.value === "pulldown";
+  const rules = curRules();
+  const hasMetrics = Array.isArray(rules.metrics) && rules.metrics.length > 0;
   if (res.status === "ok" || res.status === "calib") {
-    if (!isPd) dom.angleEl.textContent = Math.round(res.angle) + "°";
+    if (!hasMetrics) dom.angleEl.textContent = Math.round(res.angle) + "°";
     dom.angleEl.style.color = "";
   } else if (res.angle === null) {
-    if (!isPd) dom.angleEl.textContent = "—";
+    if (!hasMetrics) dom.angleEl.textContent = "—";
     dom.angleEl.style.color = "#ffa726";
   } else {
     dom.angleEl.style.color = "#ffa726";
@@ -230,7 +230,8 @@ dom.logBox.addEventListener("click", (e) => {
   if (!row || row.dataset.t === undefined) return;
   const key = row.dataset.key;
   const rep = Number(row.dataset.rep);
-  if (ERR_TO_METRIC[key]) state.focusMetric = ERR_TO_METRIC[key];
+  const mKey = metricForErr(key);
+  if (mKey) state.focusMetric = mKey;
   state.focusErrKey = key;
   state.focusErrRep = rep;
   state.focusErrUntil = performance.now() + 3500;
@@ -517,6 +518,9 @@ dom.video.addEventListener("error", () => {
 dom.exerciseSel.addEventListener("change", () => {
   clearCalibration();
   resetAnalysis();
+  const r = curRules();
+  state.focusMetric = (Array.isArray(r.metrics) && r.metrics.length > 0) ? r.metrics[0].id : "a";
+  state.logFilter = "all";
   updateLabels();
   render();
 });

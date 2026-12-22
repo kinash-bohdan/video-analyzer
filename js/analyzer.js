@@ -547,17 +547,20 @@ export function analyzeFrame(t, pose2D, pose3DRot, W, H, previewOnly) {
     clearLiveKeys
   });
 
-  // ====== ЗАПИС УСІХ МЕТРИК ДЛЯ ЧІПІВ І ГРАФІКА (PULLDOWN) ======
+  // ====== ЗАПИС УСІХ МЕТРИК ДЛЯ ВКЛАДОК І ГРАФІКА (УНІВЕРСАЛЬНО ДЛЯ PULLDOWN / SQUAT) ======
+  const baseObj = getCalibBase(use3D);
   const leanVal = sf.backLean !== null ? sf.backLean : sf.lean;
   const neckDev = sf.neck !== null ? 180 - sf.neck : null;
   const curEarSh = snap ? snap.earShDistAvg : null;
-  const baseObj = getCalibBase(use3D);
   const refEarSh = (baseObj && baseObj.earShDistAvg !== null)
     ? baseObj.earShDistAvg
     : state.autoEarShBase;
   const shrugPct = (curEarSh !== null && refEarSh !== null && refEarSh > 0.05)
     ? Math.max(0, Math.round(((refEarSh - curEarSh) / refEarSh) * 100))
     : null;
+  const valgusPct = (snap && snap.kneeToAnkleRatio !== null) ? Math.round(snap.kneeToAnkleRatio * 100) : null;
+  const baseSh = baseObj && baseObj.shDeltaY !== null ? baseObj.shDeltaY : 0;
+  const tiltPct = (snap && snap.shDeltaY !== null) ? Math.round(Math.abs(snap.shDeltaY - baseSh) * 100) : null;
 
   state.lastFeatSnap = {
     shoulder: sf.shoulder,
@@ -565,18 +568,17 @@ export function analyzeFrame(t, pose2D, pose3DRot, W, H, previewOnly) {
     lean: leanVal,
     neck: neckDev,
     shrug: shrugPct,
-    flare: sf.forearmTiltX
+    flare: sf.forearmTiltX,
+    knee: sf.knee,
+    hip: sf.hip,
+    valgus: valgusPct,
+    tilt: tiltPct
   };
 
   state.samples.push({
     t,
     a,
-    shoulder: sf.shoulder,
-    elbow: sf.elbow,
-    lean: leanVal,
-    neck: neckDev,
-    shrug: shrugPct,
-    flare: sf.forearmTiltX,
+    ...state.lastFeatSnap,
     ph: phaseText(t, a, rules)
   });
 
